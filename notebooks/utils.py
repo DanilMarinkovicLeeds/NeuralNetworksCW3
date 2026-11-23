@@ -8,7 +8,7 @@ import torch
 import torch.nn.functional as F
 import torch_geometric.transforms as T
 from torch_geometric.datasets import Amazon, Coauthor, CoraFull, Planetoid
-from torch_geometric.nn import GAT
+from torch_geometric.nn import GAT, GATConv, GATv2Conv
 
 DEFAULT_SEEDS = (0, 1, 2)
 NOISE_RATIOS = [round(index / 10, 1) for index in range(6)]
@@ -120,27 +120,38 @@ def load_dataset(name, device=None, root="./data", sparse_features=False):
     return dataset, data.to(device), device
 
 
-def make_gat(dataset, device):
-    return GAT(
+def _build_gat(dataset, device, v2):
+    model = GAT(
         in_channels=dataset.num_features,
         hidden_channels=8,
         num_layers=2,
         out_channels=dataset.num_classes,
         heads=8,
         dropout=0.6,
-    ).to(device)
+        v2=v2,
+    )
+    # PyG's GAT uses `heads` in every layer, including the output layer, where
+    # it averages them. Each output head stores a num_classes-wide message per
+    # edge, so 8 heads need 8x the memory (several GB on CoraFull/ogbn-arxiv).
+    # Use a single output head instead, as the original GAT paper does on Cora.
+    # Everything else (hidden layer, activation, dropout) is unchanged.
+    Conv = GATv2Conv if v2 else GATConv
+    model.convs[-1] = Conv(
+        model.convs[-1].in_channels,
+        dataset.num_classes,
+        heads=1,
+        concat=False,
+        dropout=0.6,
+    )
+    return model.to(device)
+
+
+def make_gat(dataset, device):
+    return _build_gat(dataset, device, v2=False)
 
 
 def make_gatv2(dataset, device):
-    return GAT(
-        in_channels=dataset.num_features,
-        hidden_channels=8,
-        num_layers=2,
-        out_channels=dataset.num_classes,
-        heads=8,
-        dropout=0.6,
-        v2=True,
-    ).to(device)
+    return _build_gat(dataset, device, v2=True)
 
 
 def _metrics(out, data, mask):
