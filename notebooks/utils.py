@@ -1,5 +1,4 @@
 from copy import deepcopy
-
 import torch
 import torch.nn.functional as F
 import matplotlib.pyplot as plt
@@ -8,6 +7,7 @@ from torch_geometric.nn import GAT
 
 
 DEFAULT_SEEDS = (0, 1, 2)
+NOISE_RATIOS = [round(index / 10, 1) for index in range(6)]
 
 
 def make_gat(dataset, device):
