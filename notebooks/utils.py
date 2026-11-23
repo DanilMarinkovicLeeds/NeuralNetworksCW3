@@ -96,13 +96,18 @@ def make_gatv2(dataset, device):
     ).to(device)
 
 
+def _metrics(out, data, mask):
+    """Loss and accuracy of the model output out on the nodes in mask."""
+    loss = F.cross_entropy(out[mask], data.y[mask]).item()
+    acc = (out[mask].argmax(dim=-1) == data.y[mask]).float().mean().item()
+    return loss, acc
+
+
 @torch.no_grad()
 def evaluate(model, data, mask):
     model.eval()
     out = model(data.x, data.edge_index)
-    loss = F.cross_entropy(out[mask], data.y[mask]).item()
-    acc = (out[mask].argmax(dim=-1) == data.y[mask]).float().mean().item()
-    return loss, acc
+    return _metrics(out, data, mask)
 
 
 def train_model(model, data, seed=0, lr=0.005, weight_decay=5e-4, epochs=200):
@@ -117,14 +122,19 @@ def train_model(model, data, seed=0, lr=0.005, weight_decay=5e-4, epochs=200):
     best_val, best_state = -1.0, None
 
     for epoch in range(epochs):
+        model.train()  # dropout on; evaluation below switches it off again
         optimizer.zero_grad()
         out = model(data.x, data.edge_index)
         loss = F.cross_entropy(out[data.train_mask], data.y[data.train_mask])
         loss.backward()
         optimizer.step()
 
-        train_loss, train_acc = evaluate(model, data, data.train_mask)
-        val_loss, val_acc = evaluate(model, data, data.val_mask)
+        # One eval pass gives both train and val metrics (same output, different masks)
+        model.eval()
+        with torch.no_grad():
+            out = model(data.x, data.edge_index)
+        train_loss, train_acc = _metrics(out, data, data.train_mask)
+        val_loss, val_acc = _metrics(out, data, data.val_mask)
         history["train_loss"].append(train_loss)
         history["train_acc"].append(train_acc)
         history["val_loss"].append(val_loss)
