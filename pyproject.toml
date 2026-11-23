@@ -1,0 +1,41 @@
+[project]
+name = "neuralnetworkscw3"
+version = "0.1.0"
+description = "Neural Networks coursework 3"
+requires-python = ">=3.12"
+# Union of the dependencies used by the notebooks on every branch
+# (main, nb1-prototype, nb3, notebook2_noise).
+dependencies = [
+    "torch>=2.15.0",
+    "torch-geometric>=2.8.1",
+    "numpy",
+    "scipy>=1.18.1",
+    "matplotlib",
+    # OGB datasets (ogbn-arxiv for the noise experiment in notebook two).
+    # utils.py only imports it when an OGB dataset is loaded.
+    "ogb>=1.3.6",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel",
+]
+
+# CUDA build of torch, so training runs on an NVIDIA GPU.
+# On Windows, plain PyPI only has the CPU-only torch build, so `uv sync` would
+# install that and get_device() in utils.py would fall back to "cpu".
+# This takes torch from PyTorch's CUDA 13.2 (cu132) index instead, on Windows
+# and Linux only. Macs have no CUDA and keep the normal PyPI build (which uses
+# "mps" on Apple Silicon).
+# The CUDA build needs an NVIDIA driver that supports CUDA 13.2 or newer
+# (check "CUDA Version" in nvidia-smi). Without an NVIDIA GPU it still works,
+# it just runs on the CPU.
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu132", marker = "sys_platform == 'win32' or sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true  # only torch comes from this index; everything else stays on PyPI
