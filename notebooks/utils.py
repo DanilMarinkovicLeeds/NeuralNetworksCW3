@@ -13,7 +13,7 @@ from torch_geometric.nn import GAT, GATConv, GATv2Conv
 DEFAULT_SEEDS = (0, 1, 2)
 NOISE_RATIOS = [round(index / 10, 1) for index in range(6)]
 
-# One split rule for every dataset in every notebook (see split_data).
+# Fallback split for datasets that have no official split (see split_data).
 SPLIT_SEED = 0
 TRAIN_PER_CLASS = 20
 NUM_VAL = 500
@@ -23,6 +23,15 @@ NUM_TEST = 1000
 def _flatten_y(data):
     """OGB stores labels as shape [num_nodes, 1]; the training code expects [num_nodes]."""
     data.y = data.y.view(-1)
+    return data
+
+
+def _add_split_masks(data, split_idx):
+    """Turn OGB's official split (node indices) into train/val/test masks."""
+    for key, name in (("train", "train_mask"), ("valid", "val_mask"), ("test", "test_mask")):
+        mask = torch.zeros(data.num_nodes, dtype=torch.bool)
+        mask[split_idx[key]] = True
+        data[name] = mask
     return data
 
 
@@ -41,15 +50,18 @@ def _load_ogbn_arxiv(root):
     real_load = torch.load
     torch.load = partial(real_load, weights_only=False)
     try:
-        return PygNodePropPredDataset(
-            name="ogbn-arxiv",
-            root=root,
-            # arxiv citations are directed; add reverse edges like the
-            # Planetoid citation graphs, and flatten y for cross_entropy
-            transform=T.Compose([T.ToUndirected(), _flatten_y]),
-        )
+        dataset = PygNodePropPredDataset(name="ogbn-arxiv", root=root)
+        split_idx = dataset.get_idx_split()  # official OGB split (also uses torch.load)
     finally:
         torch.load = real_load
+
+    # arxiv citations are directed; add reverse edges like the Planetoid
+    # citation graphs, flatten y for cross_entropy, and attach the official
+    # split as masks so split_data keeps it.
+    dataset.transform = T.Compose(
+        [T.ToUndirected(), _flatten_y, partial(_add_split_masks, split_idx=split_idx)]
+    )
+    return dataset
 
 
 # Dataset name -> class that builds it (called with root=...).
@@ -80,13 +92,17 @@ def get_device():
 
 
 def split_data(data, seed=SPLIT_SEED):
-    """Give data the train/val/test split shared by all notebooks.
+    """Give data its train/val/test split, the same way in every notebook.
 
-    Every dataset gets the same rule: a random split with TRAIN_PER_CLASS
-    training nodes per class, NUM_VAL validation and NUM_TEST test nodes,
-    fixed by seed. This replaces any masks the dataset ships with (such as
-    the public Planetoid split), so all datasets are split the same way.
+    Datasets with an official split keep it: the public Planetoid split
+    (Cora, CiteSeer, PubMed) and the OGB split (ogbn-arxiv). Datasets that
+    ship without one (Amazon, Coauthor, CoraFull) get a fallback random split
+    with TRAIN_PER_CLASS training nodes per class, NUM_VAL validation and
+    NUM_TEST test nodes, fixed by seed.
     """
+    if all(mask in data for mask in ("train_mask", "val_mask", "test_mask")):
+        return data  # official split
+
     # fork_rng so the split does not change the global seed state
     with torch.random.fork_rng():
         torch.manual_seed(seed)
@@ -169,6 +185,12 @@ def evaluate(model, data, mask):
 
 
 def train_model(model, data, seed=0, lr=0.005, weight_decay=5e-4, epochs=200):
+    # TODO (to discuss): this trains on the full graph at every step. For
+    # ogbn-arxiv, Brody et al. train on GraphSAINT random-walk subgraphs
+    # instead (GraphSAINTRandomWalkSampler: batch_size=20000, walk_length=3,
+    # num_steps=30 per epoch) and evaluate on the full graph. That would need a
+    # separate training loop, and may be what lets arxiv fit in GPU memory.
+    # See arxiv_mag_exp.py in github.com/tech-srl/how_attentive_are_gats.
     torch.manual_seed(seed)
     optimizer = torch.optim.Adam(
         model.parameters(),
