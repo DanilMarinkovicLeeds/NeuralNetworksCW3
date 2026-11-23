@@ -2,7 +2,12 @@ from copy import deepcopy
 
 import torch
 import torch.nn.functional as F
+import matplotlib.pyplot as plt
+import numpy as np
 from torch_geometric.nn import GAT
+
+
+DEFAULT_SEEDS = (0, 1, 2)
 
 
 def make_gat(dataset, device):
@@ -74,3 +79,60 @@ def run(model_fn, dataset, data, device, seed):
     torch.manual_seed(seed)
     model = model_fn(dataset, device)
     return train_model(model, data, seed=seed)
+
+
+def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
+    """Plot mean test accuracy and standard deviation against noise ratio.
+
+    ``accuracies`` maps each model name to a two-dimensional array with shape
+    ``[number of noise ratios, number of seeds]``.
+    """
+    if ax is None:
+        _, ax = plt.subplots(figsize=(7, 5))
+
+    styles = {
+        "GATv2": {"color": "#b05ac7", "marker": "^"},
+        "GAT": {"color": "#168bc2", "marker": "o"},
+    }
+
+    x = np.asarray(noise_ratios, dtype=float)
+    for name, model_accuracies in accuracies.items():
+        values = np.asarray(model_accuracies, dtype=float)
+        if values.ndim == 1:
+            values = values[:, np.newaxis]
+        if values.ndim != 2 or values.shape[0] != x.size:
+            raise ValueError(
+                f"{name} accuracies must have shape "
+                f"[{x.size}, number of seeds]"
+            )
+
+        mean = values.mean(axis=1)
+        std = values.std(axis=1)
+        style = styles.get(name, {})
+        ax.plot(
+            x,
+            mean,
+            label=name,
+            linewidth=2,
+            marker=style.get("marker", "o"),
+            color=style.get("color"),
+            markerfacecolor=style.get("color"),
+            markeredgecolor="white",
+        )
+        ax.fill_between(
+            x,
+            mean - std,
+            mean + std,
+            color=style.get("color"),
+            alpha=0.2,
+            linewidth=0,
+        )
+
+    ax.set_xlabel(r"$p$ - noise ratio")
+    ax.set_ylabel("Accuracy")
+    ax.legend()
+    ax.grid(True, linestyle=":", alpha=0.45)
+    ax.set_xlim(x.min(), x.max())
+    fig = ax.get_figure()
+    fig.tight_layout()
+    return ax
