@@ -19,6 +19,39 @@ TRAIN_PER_CLASS = 20
 NUM_VAL = 500
 NUM_TEST = 1000
 
+
+def _flatten_y(data):
+    """OGB stores labels as shape [num_nodes, 1]; the training code expects [num_nodes]."""
+    data.y = data.y.view(-1)
+    return data
+
+
+def _load_ogbn_arxiv(root):
+    """ogbn-arxiv from OGB (the dataset used in the Brody et al. noise experiment).
+
+    Needs the ogb package. It is imported here rather than at the top so the
+    other datasets work without it.
+    """
+    from ogb.nodeproppred import PygNodePropPredDataset
+
+    # ogb 1.3.6 (the latest) loads its saved graph with a plain torch.load().
+    # Since torch 2.6 that defaults to weights_only=True, which refuses the
+    # saved PyG object. The file comes from OGB's own download, so load it with
+    # weights_only=False, and only for the duration of this call.
+    real_load = torch.load
+    torch.load = partial(real_load, weights_only=False)
+    try:
+        return PygNodePropPredDataset(
+            name="ogbn-arxiv",
+            root=root,
+            # arxiv citations are directed; add reverse edges like the
+            # Planetoid citation graphs, and flatten y for cross_entropy
+            transform=T.Compose([T.ToUndirected(), _flatten_y]),
+        )
+    finally:
+        torch.load = real_load
+
+
 # Dataset name -> class that builds it (called with root=...).
 # To add a dataset from any torch_geometric family, add one entry here.
 DATASETS = {
@@ -33,6 +66,7 @@ DATASETS = {
     # folder as Planetoid's <root>/Cora/ (both use processed/data.pt), so it
     # gets its own subfolder.
     "CoraFull": lambda root: CoraFull(root=os.path.join(root, "CoraFull")),
+    "ogbn-arxiv": _load_ogbn_arxiv,  # saved under <root>/ogbn_arxiv/
 }
 
 
@@ -64,17 +98,25 @@ def split_data(data, seed=SPLIT_SEED):
         )(data)
 
 
-def load_dataset(name, device=None, root="./data"):
+def load_dataset(name, device=None, root="./data", sparse_features=False):
     """Load a dataset by name, split it with split_data and move it to device.
 
     Returns (dataset, data, device). The dataset is needed by make_gat and
     make_gatv2 for the feature and class counts.
+
+    sparse_features stores dense feature matrices in CSR format. This is useful
+    for CoraFull, where only about 0.65 percent of entries are non-zero.
+    Use True only for GAT-compatible models that receive data.x directly.
     """
     if name not in DATASETS:
         raise ValueError(f"Unknown dataset {name!r}. Choose from {list(DATASETS)}")
     device = device or get_device()
     dataset = DATASETS[name](root=root)
     data = split_data(dataset[0])
+    if sparse_features:
+        if data.x.layout != torch.strided:
+            raise ValueError("sparse_features requires a dense input feature matrix")
+        data.x = data.x.to_sparse_csr()
     return dataset, data.to(device), device
 
 
