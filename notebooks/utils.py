@@ -1,10 +1,10 @@
 from copy import deepcopy
-import torch
-import torch.nn.functional as F
+
 import matplotlib.pyplot as plt
 import numpy as np
+import torch
+import torch.nn.functional as F
 from torch_geometric.nn import GAT
-
 
 DEFAULT_SEEDS = (0, 1, 2)
 NOISE_RATIOS = [round(index / 10, 1) for index in range(6)]
@@ -102,8 +102,7 @@ def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
             values = values[:, np.newaxis]
         if values.ndim != 2 or values.shape[0] != x.size:
             raise ValueError(
-                f"{name} accuracies must have shape "
-                f"[{x.size}, number of seeds]"
+                f"{name} accuracies must have shape [{x.size}, number of seeds]"
             )
 
         mean = values.mean(axis=1)
