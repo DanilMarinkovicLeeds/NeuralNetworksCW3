@@ -1,3 +1,4 @@
+import os
 from copy import deepcopy
 from functools import partial
 
@@ -6,7 +7,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 import torch_geometric.transforms as T
-from torch_geometric.datasets import Amazon, Coauthor, Planetoid
+from torch_geometric.datasets import Amazon, Coauthor, CoraFull, Planetoid
 from torch_geometric.nn import GAT
 
 DEFAULT_SEEDS = (0, 1, 2)
@@ -28,6 +29,10 @@ DATASETS = {
     "Photo": partial(Amazon, name="Photo"),
     "CS": partial(Coauthor, name="CS"),
     "Physics": partial(Coauthor, name="Physics"),
+    # CoraFull saves to <root>/cora/, which on Windows and macOS is the same
+    # folder as Planetoid's <root>/Cora/ (both use processed/data.pt), so it
+    # gets its own subfolder.
+    "CoraFull": lambda root: CoraFull(root=os.path.join(root, "CoraFull")),
 }
 
 
