@@ -12,14 +12,18 @@ from torch_geometric.nn import GAT
 DEFAULT_SEEDS = (0, 1, 2)
 NOISE_RATIOS = [round(index / 10, 1) for index in range(6)]
 
+# One split rule for every dataset in every notebook (see split_data).
+SPLIT_SEED = 0
+TRAIN_PER_CLASS = 20
+NUM_VAL = 500
+NUM_TEST = 1000
+
 # Dataset name -> class that builds it (called with root=...).
 # To add a dataset from any torch_geometric family, add one entry here.
 DATASETS = {
-    # Planetoid: come with the standard train/val/test masks
     "Cora": partial(Planetoid, name="Cora"),
     "CiteSeer": partial(Planetoid, name="CiteSeer"),
     "PubMed": partial(Planetoid, name="PubMed"),
-    # Not Planetoid: no masks, so load_dataset makes a random split
     "Computers": partial(Amazon, name="Computers"),
     "Photo": partial(Amazon, name="Photo"),
     "CS": partial(Coauthor, name="CS"),
@@ -36,12 +40,27 @@ def get_device():
     return "cpu"
 
 
-def load_dataset(name, device=None, root="./data", split_seed=0):
-    """Load a dataset by name and move its graph to device.
+def split_data(data, seed=SPLIT_SEED):
+    """Give data the train/val/test split shared by all notebooks.
 
-    Datasets without train/val/test masks get a Planetoid-style random split
-    (20 training nodes per class, 500 validation, 1000 test) fixed by
-    split_seed, so every run and every model sees the same split.
+    Every dataset gets the same rule: a random split with TRAIN_PER_CLASS
+    training nodes per class, NUM_VAL validation and NUM_TEST test nodes,
+    fixed by seed. This replaces any masks the dataset ships with (such as
+    the public Planetoid split), so all datasets are split the same way.
+    """
+    # fork_rng so the split does not change the global seed state
+    with torch.random.fork_rng():
+        torch.manual_seed(seed)
+        return T.RandomNodeSplit(
+            split="random",
+            num_train_per_class=TRAIN_PER_CLASS,
+            num_val=NUM_VAL,
+            num_test=NUM_TEST,
+        )(data)
+
+
+def load_dataset(name, device=None, root="./data"):
+    """Load a dataset by name, split it with split_data and move it to device.
 
     Returns (dataset, data, device). The dataset is needed by make_gat and
     make_gatv2 for the feature and class counts.
@@ -50,16 +69,7 @@ def load_dataset(name, device=None, root="./data", split_seed=0):
         raise ValueError(f"Unknown dataset {name!r}. Choose from {list(DATASETS)}")
     device = device or get_device()
     dataset = DATASETS[name](root=root)
-    data = dataset[0]
-
-    if not all(hasattr(data, mask) for mask in ("train_mask", "val_mask", "test_mask")):
-        # fork_rng so the split does not change the global seed state
-        with torch.random.fork_rng():
-            torch.manual_seed(split_seed)
-            data = T.RandomNodeSplit(
-                split="random", num_train_per_class=20, num_val=500, num_test=1000
-            )(data)
-
+    data = split_data(dataset[0])
     return dataset, data.to(device), device
 
 
