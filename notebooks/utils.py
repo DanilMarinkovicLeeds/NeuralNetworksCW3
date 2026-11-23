@@ -1,13 +1,66 @@
 from copy import deepcopy
+from functools import partial
 
 import matplotlib.pyplot as plt
 import numpy as np
 import torch
 import torch.nn.functional as F
+import torch_geometric.transforms as T
+from torch_geometric.datasets import Amazon, Coauthor, Planetoid
 from torch_geometric.nn import GAT
 
 DEFAULT_SEEDS = (0, 1, 2)
 NOISE_RATIOS = [round(index / 10, 1) for index in range(6)]
+
+# Dataset name -> class that builds it (called with root=...).
+# To add a dataset from any torch_geometric family, add one entry here.
+DATASETS = {
+    # Planetoid: come with the standard train/val/test masks
+    "Cora": partial(Planetoid, name="Cora"),
+    "CiteSeer": partial(Planetoid, name="CiteSeer"),
+    "PubMed": partial(Planetoid, name="PubMed"),
+    # Not Planetoid: no masks, so load_dataset makes a random split
+    "Computers": partial(Amazon, name="Computers"),
+    "Photo": partial(Amazon, name="Photo"),
+    "CS": partial(Coauthor, name="CS"),
+    "Physics": partial(Coauthor, name="Physics"),
+}
+
+
+def get_device():
+    """Use a GPU if one is available."""
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+def load_dataset(name, device=None, root="./data", split_seed=0):
+    """Load a dataset by name and move its graph to device.
+
+    Datasets without train/val/test masks get a Planetoid-style random split
+    (20 training nodes per class, 500 validation, 1000 test) fixed by
+    split_seed, so every run and every model sees the same split.
+
+    Returns (dataset, data, device). The dataset is needed by make_gat and
+    make_gatv2 for the feature and class counts.
+    """
+    if name not in DATASETS:
+        raise ValueError(f"Unknown dataset {name!r}. Choose from {list(DATASETS)}")
+    device = device or get_device()
+    dataset = DATASETS[name](root=root)
+    data = dataset[0]
+
+    if not all(hasattr(data, mask) for mask in ("train_mask", "val_mask", "test_mask")):
+        # fork_rng so the split does not change the global seed state
+        with torch.random.fork_rng():
+            torch.manual_seed(split_seed)
+            data = T.RandomNodeSplit(
+                split="random", num_train_per_class=20, num_val=500, num_test=1000
+            )(data)
+
+    return dataset, data.to(device), device
 
 
 def make_gat(dataset, device):
