@@ -3,16 +3,16 @@
 The story told by the animation:
   1. The task: node classification (is each node class A or class B?).
   2. What a node embedding is. A vector of numbers describing the node (here: which class it
-     is) that becomes a column of colours, then the matrix H.
-  3. The GCN as a machine with learnable weights W(1), W(2). The training graph goes in and
-     each epoch does a forward pass (h_n -> h'_n -> h''_n), computes the loss and updates
-     the weights of both layers, so the colours of h'_n and h''_n change. The first time,
+     is) that becomes a column of colours, then the matrix H_0.
+  3. The GCN as a machine with learnable weights Omega_0, Omega_1. The training graph goes in and
+     each epoch does a forward pass (h_0 -> h_1 -> h_2, UDL notation), computes the loss and updates
+     the weights of both layers, so the colours of h_1 and h_2 change. The first time,
      the animation zooms into layer 1 to show what "mixing neighbours" means for one node.
   4. With the weights frozen, an unseen test graph goes in and one forward pass
      activates its embeddings and classifies its nodes.
 
 All numbers shown are real. A tiny 2-layer GCN (as in UDL 13.4) is trained with plain
-gradient descent in numpy on a 6-node toy graph.
+gradient descent in numpy on a training set of four small toy graphs.
 
 Usage:
     python notebooks/figures/gnn_training_animation.py                   # writes the GIF
@@ -83,7 +83,7 @@ TRAIN = dict(
 TEST = dict(
     edges=[(0, 1), (0, 2), (1, 2), (2, 3), (3, 4)],
     y=np.array([0, 0, 0, 1, 1]),  # hidden from the model, used only to check the toy works
-    pos=np.array([[-1.0, 0.5], [-1.0, -0.5], [-0.3, 0.0], [0.4, 0.0], [1.05, 0.0]]),
+    pos=np.array([[-1.05, 0.5], [-1.05, -0.5], [-0.35, 0.0], [0.4, 0.0], [1.2, 0.0]]),
 )
 for g in (TRAIN, TEST):
     g["n"] = len(g["y"])
@@ -93,6 +93,32 @@ for g in (TRAIN, TEST):
         A[i, j] = A[j, i] = 1.0
     d = A.sum(1) ** -0.5
     g["A_hat"] = d[:, None] * A * d[None, :]  # D^-1/2 (A+I) D^-1/2
+
+
+# More training graphs: the GCN learns from a training set, not from one graph.
+# Separate random generator, so TRAIN, TEST and the initial weights stay as they were.
+_rng_set = np.random.default_rng(11)
+EXTRA = [
+    dict(edges=[(0, 1), (1, 2), (2, 3), (2, 4), (3, 4)],
+         y=np.array([0, 0, 1, 1, 1]),
+         pos=np.array([[-1.1, 0.0], [-0.4, 0.0], [0.3, 0.0], [1.0, 0.5], [1.0, -0.5]])),
+    dict(edges=[(0, 1), (1, 2), (2, 3), (3, 0), (2, 4), (3, 4), (4, 5)],
+         y=np.array([0, 0, 0, 0, 1, 1]),
+         pos=np.array([[-1.1, 0.5], [-1.1, -0.5], [-0.4, -0.5], [-0.4, 0.5], [0.35, 0.0], [1.1, 0.0]])),
+    dict(edges=[(0, 1), (0, 2), (1, 2), (1, 3), (2, 3), (3, 4), (3, 5), (4, 5)],
+         y=np.array([1, 1, 1, 0, 0, 0]),
+         pos=np.array([[-1.1, 0.0], [-0.5, 0.5], [-0.5, -0.5], [0.2, 0.0], [0.9, 0.5], [0.9, -0.5]])),
+]
+for g in EXTRA:
+    g["n"] = len(g["y"])
+    g["X"] = MU[g["y"]] + 0.6 * _rng_set.standard_normal((g["n"], D0))
+    A = np.eye(g["n"])
+    for i, j in g["edges"]:
+        A[i, j] = A[j, i] = 1.0
+    d = A.sum(1) ** -0.5
+    g["A_hat"] = d[:, None] * A * d[None, :]
+GRAPHS = [TRAIN] + EXTRA            # the training set
+N_SET = sum(g["n"] for g in GRAPHS)
 
 
 def forward(g, W1, W2):
@@ -124,11 +150,20 @@ SNAP_EPOCHS = [0, 1, 5, 15, 40, 100, 250]
 snaps = []
 for epoch in range(SNAP_EPOCHS[-1] + 1):
     if epoch in SNAP_EPOCHS:
-        _, H1, P = forward(TRAIN, W1, W2)
-        loss, _, _ = loss_and_grads(TRAIN, W1, W2)
-        acc = int((P.argmax(1) == TRAIN["y"]).sum())
-        snaps.append(dict(epoch=epoch, W1=W1.copy(), W2=W2.copy(), H1=H1, P=P, loss=loss, acc=acc))
-    loss, dW1, dW2 = loss_and_grads(TRAIN, W1, W2)
+        per = [forward(g, W1, W2)[1:] for g in GRAPHS]                       # (H1, P) of every graph
+        losses = [loss_and_grads(g, W1, W2)[0] for g in GRAPHS]
+        accs = [int((P.argmax(1) == g["y"]).sum()) for (_, P), g in zip(per, GRAPHS)]
+        snaps.append(dict(epoch=epoch, W1=W1.copy(), W2=W2.copy(), per=per,
+                          H1=per[0][0], P=per[0][1], loss=losses[0], acc=accs[0],           # graph 1 only
+                          set_loss=sum(l * g["n"] for l, g in zip(losses, GRAPHS)) / N_SET,  # whole set
+                          set_acc=sum(accs)))
+    # one epoch = one gradient step on the whole training set (every node of every graph)
+    dW1 = np.zeros_like(W1)
+    dW2 = np.zeros_like(W2)
+    for g in GRAPHS:
+        _, g1, g2 = loss_and_grads(g, W1, W2)
+        dW1 += g1 * g["n"] / N_SET
+        dW2 += g2 * g["n"] / N_SET
     W1 -= LR * dW1
     W2 -= LR * dW2
 
@@ -136,9 +171,9 @@ W1_final, W2_final = snaps[-1]["W1"], snaps[-1]["W2"]
 _, TEST_H1, TEST_P = forward(TEST, W1_final, W2_final)
 
 # colour scales (fixed for the whole animation, so a colour change is a real value change)
-x_all = np.concatenate([TRAIN["X"], TEST["X"]])
+x_all = np.concatenate([g["X"] for g in GRAPHS] + [TEST["X"]])
 NORM_X = colors.Normalize(x_all.min(), x_all.max())
-NORM_H1 = colors.Normalize(0.0, max(max(s["H1"].max() for s in snaps), TEST_H1.max()))
+NORM_H1 = colors.Normalize(0.0, max(max(h.max() for s in snaps for h, _ in s["per"]), TEST_H1.max()))
 NORM_P = colors.Normalize(0.0, 1.0)
 wmax = max(max(np.abs(s["W1"]).max(), np.abs(s["W2"]).max()) for s in snaps)
 NORM_W = colors.Normalize(-wmax, wmax)
@@ -281,6 +316,19 @@ def draw_graph(g, cx, cy, scale, node_cols, alpha=1.0, r=0.22, labels=True, qmar
     return pos
 
 
+def draw_graph_clipped(clip, *args, **kw):
+    """draw_graph, but only the part inside clip = (x0, y0, x1, y1) is visible.
+    Used to make a graph slide into / out of the GCN box as if it passes through its wall."""
+    before = set(ax.get_children())
+    draw_graph(*args, **kw)
+    x0, y0, x1, y1 = clip
+    box = Rectangle((x0, y0), x1 - x0, y1 - y0, transform=ax.transData)
+    for a in ax.get_children():
+        if a not in before:
+            a.set_clip_on(True)
+            a.set_clip_path(box)
+
+
 def draw_matrix(x0, y_top, C, cell, gap=0.1, alpha=1.0, numbers=None, num_alpha=0.0, col_alpha=None,
                 ec="white", lw=1.2):
     """C: (N, D, 4) colours. Column n is node n, drawn top to bottom. Returns column centres."""
@@ -401,7 +449,7 @@ def render_embed(alpha, p_graph, p_vec, p_colour, p_stack, caption):
                     num_alpha=float(np.clip(1 - 2.5 * p_colour, 0, 1)), ec="#9a9a9a")
         ax.add_patch(Rectangle((COL_X, COL_TOP - D0 * COL_CELL), COL_CELL, D0 * COL_CELL,
                                fc="none", ec=INK, lw=1.5, alpha=a, zorder=4))
-        text(COL_X + COL_CELL / 2, COL_TOP + 0.4, rf"$h_{EMB_NODE + 1}$", size=24, alpha=a)
+        text(COL_X + COL_CELL / 2, COL_TOP + 0.4, rf"$h^{{({EMB_NODE + 1})}}_0$", size=24, alpha=a)
         text(COL_X + COL_CELL / 2, COL_TOP - D0 * COL_CELL - 0.4, r"$\in\mathbb{R}^5$", size=FS_LABEL + 2,
              alpha=a, color=MUTED)
         start, end = np.array(pos[EMB_NODE]), np.array([COL_X - 0.12, COL_TOP - 0.2 * D0 * COL_CELL])
@@ -416,12 +464,12 @@ def render_embed(alpha, p_graph, p_vec, p_colour, p_stack, caption):
         centres = draw_matrix(MAT_X, COL_TOP, C, COL_CELL, gap=MAT_GAP, alpha=alpha, col_alpha=col_alpha)
         bottom = COL_TOP - D0 * COL_CELL
         for k in range(n):
-            text(centres[k], COL_TOP + 0.4, rf"$h_{k + 1}$", size=20, alpha=alpha * col_alpha[k])
+            text(centres[k], COL_TOP + 0.4, rf"$h^{{({k + 1})}}_0$", size=20, alpha=alpha * col_alpha[k])
             ax.add_patch(Circle((centres[k], bottom - 0.38), 0.17, fc=node_cols[k], ec="none",
                                 alpha=alpha * col_alpha[k], zorder=3))
         a = alpha * col_alpha[-1]
         w = matrix_width(n, COL_CELL, MAT_GAP)
-        text(MAT_X + w / 2, bottom - 1.05, r"$\mathbf{H} = [\,h_1, h_2, \ldots, h_6\,]$", size=22, alpha=a)
+        text(MAT_X + w / 2, bottom - 1.05, r"$\mathbf{H}_0 = [\,h^{(1)}_0, h^{(2)}_0, \ldots, h^{(6)}_0\,]$", size=22, alpha=a)
         text(MAT_X + w / 2, bottom - 1.65, "One column per node, one row per feature", size=FS_LABEL,
              alpha=a, color=MUTED)
 
@@ -506,27 +554,47 @@ def render_main(alpha, s):
         text(mx + mw - 0.8, y_name, "Weights frozen", size=FS_SMALL, alpha=alpha * fz, color=LOCK_COL,
              ha="right", weight="bold")
     upd = s["update"]
-    t1 = draw_layer(L1_BOX, "Layer 1", "Mix neighbours + ReLU", s["W1"], r"$W^{(1)}$", s["glow1"], upd, alpha, fz)
-    t2 = draw_layer(L2_BOX, "Layer 2", "Mix neighbours + softmax", s["W2"], r"$W^{(2)}$", s["glow2"], upd, alpha,
+    t1 = draw_layer(L1_BOX, "Layer 1", "Mix neighbours + ReLU", s["W1"], r"$\Omega_0$", s["glow1"], upd, alpha, fz)
+    t2 = draw_layer(L2_BOX, "Layer 2", "Mix neighbours + softmax", s["W2"], r"$\Omega_1$", s["glow2"], upd, alpha,
                     fz)
     y_mid = L1_BOX[1] + L1_BOX[3] / 2
     arrow(L1_BOX[0] + L1_BOX[2] + 0.04, y_mid, L2_BOX[0] - 0.04, y_mid, color=INK, alpha=alpha, ms=14)
 
     # input slot and output slot
     text(INPUT_C[0], 7.55, "Input", size=FS_LABEL, alpha=alpha, color=MUTED, weight="bold")
+    if s["set_alpha"] > 0.01:                       # the whole training set, the current graph highlighted
+        a = alpha * s["set_alpha"]
+        text(INPUT_C[0], 4.95, "Training set", size=FS_SMALL, alpha=a, color=MUTED, weight="bold")
+        for i, tg in enumerate(GRAPHS):
+            tx = INPUT_C[0] + (i - (len(GRAPHS) - 1) / 2) * 0.78
+            if i == s["set_idx"]:
+                ax.add_patch(FancyBboxPatch((tx - 0.34, 4.18), 0.68, 0.52,
+                                            boxstyle="round,pad=0,rounding_size=0.08",
+                                            fc="none", ec=GLOW, lw=2.5, alpha=a, zorder=2))
+            draw_graph(tg, tx, 4.44, 0.24, [CLASS_COL[k] for k in tg["y"]], alpha=a, r=0.065, labels=False)
     text(OUTPUT_C[0], 7.65, "Output", size=FS_LABEL, alpha=alpha, color=MUTED, weight="bold")
     text(OUTPUT_C[0], 7.25, "(predicted class)", size=FS_SMALL, alpha=alpha, color=MUTED)
     in_cols = [UNKNOWN] * n if s["in_unlabelled"] else [CLASS_COL[k] for k in g["y"]]
-    draw_graph(g, INPUT_C[0] + s["in_offset"], INPUT_C[1], 0.85, in_cols, alpha=alpha * s["in_alpha"], r=0.25,
+    moving = s["in_travel"] is not None and 0.0 < s["in_travel"] < 1.0   # the graph itself is on its way in
+    draw_graph(g, INPUT_C[0] + s["in_offset"], INPUT_C[1], 0.85, in_cols,
+               alpha=0.0 if moving else alpha * s["in_alpha"], r=0.25,
                qmarks=s["in_unlabelled"], label_size=12)
     arrow(3.55, INPUT_C[1], mx - 0.05, INPUT_C[1], alpha=alpha, color=INK)
     arrow(mx + mw + 0.05, OUTPUT_C[1], 12.55, OUTPUT_C[1], alpha=alpha, color=INK)
-    if s["out_alpha"] > 0.01:
+    if s["in_travel"] is not None and 0.0 < s["in_travel"] < 1.0:     # a copy of the input goes into the GCN
+        x = INPUT_C[0] + (mx + 1.4 - INPUT_C[0]) * ease(s["in_travel"])
+        draw_graph_clipped((0, 0, mx, FIG_H), g, x, INPUT_C[1], 0.85, in_cols, alpha=alpha, r=0.25,
+                           qmarks=s["in_unlabelled"], label_size=12)
+    if s["out_travel"] is not None:                                   # the prediction comes out of the GCN
+        x = (mx + mw - 1.4) + (OUTPUT_C[0] - (mx + mw - 1.4)) * ease(s["out_travel"])
+        draw_graph_clipped((mx + mw, 0, FIG_W, FIG_H), g, x, OUTPUT_C[1], 0.85, s["pred_cols"], alpha=alpha,
+                           r=0.25, label_size=12)
+    elif s["out_alpha"] > 0.01:
         draw_graph(g, *OUTPUT_C, 0.85, s["pred_cols"], alpha=alpha * s["out_alpha"], r=0.25, label_size=12)
 
     # embedding panels
     a_panel = alpha * s["panel_alpha"]
-    titles = [r"$h_n$  Input features", r"$h'_n$  After layer 1", r"$h''_n$  After layer 2"]
+    titles = [r"$h^{(n)}_0$  Input features", r"$h^{(n)}_1$  After layer 1", r"$h^{(n)}_2$  After layer 2"]
     mats = [s["CX"], s["CH1"], s["CP"]]
     w = matrix_width(n, CELL)
     for k in range(3):
@@ -570,11 +638,12 @@ def render_main(alpha, s):
     if box and upd > 0.01:
         a = alpha * upd
         ox, oy = box["left"] + 0.45, box["top"] + 0.03
-        for t in (t1, t2):
-            arrow(ox, oy, t["x1"], (t["y0"] + t["y1"]) / 2, color=UPDATE_COL, lw=3.5, alpha=a, ms=22)  # tip on the right side
+        # tips on the right side; the layer-1 arrow aims low so it passes under the layer-2 outline
+        for t, f in ((t1, 0.2), (t2, 0.5)):
+            arrow(ox, oy, t["x1"], t["y0"] + f * (t["y1"] - t["y0"]), color=UPDATE_COL, lw=3.5, alpha=a, ms=22)
         tx = (box["left"] + box["right"]) / 2 + 0.35
         text(tx, box["top"] + 0.75, "Update weights", size=FS_LABEL, alpha=a, color=UPDATE_COL, weight="bold")
-        text(tx, box["top"] + 0.33, r"$W \leftarrow W - \eta\,\nabla_W L$", size=FS_LABEL, alpha=a,
+        text(tx, box["top"] + 0.33, r"$\Omega \leftarrow \Omega - \eta\,\nabla_\Omega L$", size=FS_LABEL, alpha=a,
              color=UPDATE_COL)
 
     # legend row
@@ -589,7 +658,7 @@ def render_main(alpha, s):
 # ----------------------------------------------------------------------------- scene 3b: inside layer 1
 MIX_NODE = 2                                                                  # node 3
 MIX_NB = [m for m in range(TRAIN["n"]) if TRAIN["A_hat"][MIX_NODE, m] > 0]   # its neighbours + itself
-TGT_COL = "#FF5A5F"    # the node being updated (and its new embedding h'_3)
+TGT_COL = "#FF5A5F"    # the node being updated (and its new embedding h_1^(3))
 NB_COL = "#4DD0E1"     # its neighbours
 W1_COL = "#FFD166"    # the weight matrix W(1)
 RELU_COL = "#F735E7"  # the ReLU non-linearity
@@ -603,7 +672,7 @@ def mix_col(m):
 def render_mix(alpha, snap, p_in, p_mult, p_sum, p_relu, caption):
     """Close-up inside layer 1, on the layer's own background."""
     g = TRAIN
-    WH = g["X"][MIX_NB] @ snap["W1"]                             # W(1) h_m for each m, shape (k, D1)
+    WH = g["X"][MIX_NB] @ snap["W1"]                             # Omega_0 h_0^(m) for each m, shape (k, D1)
     coef = g["A_hat"][MIX_NODE, MIX_NB]
     Z = coef @ WH                                                # weighted sum
     Hn = np.maximum(Z, 0.0)                                      # = H1[MIX_NODE]
@@ -632,15 +701,15 @@ def render_mix(alpha, snap, p_in, p_mult, p_sum, p_relu, caption):
     for i, m in enumerate(MIX_NB):
         a_in = alpha * float(np.clip(p_in * (len(MIX_NB) + 1) - i, 0, 1))
         draw_matrix(xs[i], top_in, cols(g["X"][m:m + 1], CMAP, NORM_X), cell, alpha=a_in, ec=D_CELL_EC, lw=1)
-        text(xs[i] + cell / 2, top_in + 0.3, rf"$h_{m + 1}$", size=19, alpha=a_in, color=mix_col(m))
+        text(xs[i] + cell / 2, top_in + 0.3, rf"$h^{{({m + 1})}}_0$", size=19, alpha=a_in, color=mix_col(m))
         a_m = alpha * float(np.clip(p_mult * (len(MIX_NB) + 1) - i, 0, 1))
         arrow(xs[i] + cell / 2, top_in - D0 * cell - 0.08, xs[i] + cell / 2, top_wh + 0.1, color=W1_COL,
               lw=2.5, alpha=a_m, ms=16)
-        text(xs[i] + cell / 2 + 0.12, (top_in - D0 * cell + top_wh) / 2, r"$\times W^{(1)}$", size=FS_SMALL + 1,
+        text(xs[i] + cell / 2 + 0.12, (top_in - D0 * cell + top_wh) / 2, r"$\times \Omega_0$", size=FS_SMALL + 1,
              alpha=a_m, color=W1_COL, ha="left", weight="bold")
         draw_matrix(xs[i], top_wh, cols(WH[i:i + 1], CMAP, norm_wh), cell, alpha=a_m, ec=D_CELL_EC, lw=1)
         rich(xs[i] + cell / 2, top_wh - D1 * cell - 0.3,
-             [(r"$W^{(1)}$", W1_COL, "normal"), (rf"$h_{m + 1}$", mix_col(m), "normal")], size=FS_LABEL, alpha=a_m)
+             [(r"$\Omega_0$", W1_COL, "normal"), (rf"$h^{{({m + 1})}}_0$", mix_col(m), "normal")], size=FS_LABEL, alpha=a_m)
         if i > 0:
             text((xs[i - 1] + xs[i] + cell) / 2, top_wh - D1 * cell / 2, "+", size=22,
                  alpha=alpha * p_sum, weight="bold", color=D_TXT)
@@ -664,20 +733,20 @@ def render_mix(alpha, snap, p_in, p_mult, p_sum, p_relu, caption):
     if p_relu > 0.01:
         ax.add_patch(Rectangle((x_out - 0.07, top_wh - D1 * cell - 0.07), cell + 0.14, D1 * cell + 0.14, fc="none",
                                ec=TGT_COL, lw=3.5 * p_relu, alpha=alpha, zorder=4))
-    text(x_out + cell / 2, top_wh - D1 * cell - 0.34, r"$h'_3$", size=21, alpha=alpha * p_relu, color=TGT_COL)
+    text(x_out + cell / 2, top_wh - D1 * cell - 0.5, r"$h^{(3)}_1$", size=21, alpha=alpha * p_relu, color=TGT_COL)
 
     # the formula, written out term by term in the same colours
-    parts = [(r"$h'_3$", TGT_COL, "normal"), ("  =  ", D_TXT, "normal"), ("ReLU", RELU_COL, "bold"),
+    parts = [(r"$h^{(3)}_1$", TGT_COL, "normal"), ("  =  ", D_TXT, "normal"), ("ReLU", RELU_COL, "bold"),
              ("(", D_TXT, "normal")]
     for i, m in enumerate(MIX_NB):
         if i:
             parts.append(("  +  ", D_TXT, "normal"))
-        parts += [(rf"$\hat{{a}}_{{3{m + 1}}}$", D_TXT, "normal"), (r"$\,W^{(1)}$", W1_COL, "normal"),
-                  (rf"$h_{m + 1}$", mix_col(m), "normal")]
+        parts += [(rf"$\hat{{a}}_{{3{m + 1}}}$", D_TXT, "normal"), (r"$\,\Omega_0$", W1_COL, "normal"),
+                  (rf"$h^{{({m + 1})}}_0$", mix_col(m), "normal")]
     parts.append((")", D_TXT, "normal"))
     rich(8.0, 1.35, parts, size=21, alpha=alpha * p_sum)
     rich(8.0, 0.55, r"$\hat{a}_{3m}$ is the **edge weight** from the normalised adjacency matrix. It is "
-                    r"**fixed by the graph, not learned**. Only $W^{(1)}$ is learned",
+                    r"**fixed by the graph, not learned**. Only $\Omega_0$ is learned",
          size=FS_SMALL, alpha=alpha * p_sum, color=D_MUTED, emph=D_TXT, strong=D_TXT)
 
 
@@ -728,30 +797,28 @@ def hold(n, fn):
 # --- 1. the task
 CAP_T1 = "Every node belongs to **class A** or **class B**. In the training graph we **know the classes**"
 CAP_T2 = "The GCN learns from it, then !!predicts the class of every node!! in a new graph"
-add(8, lambda p: render_task(ease(p), 0, 0, CAP_T1))
 hold(45, lambda p: render_task(1, 0, 0, CAP_T1))
 add(8, lambda p: render_task(1, ease(p), 0, CAP_T2))
 hold(45, lambda p: render_task(1, 1, 0, CAP_T2))
 add(8, lambda p: render_task(1, 1, ease(p), CAP_T2))
 hold(55, lambda p: render_task(1, 1, 1, CAP_T2))
-add(7, lambda p: render_task(1 - ease(p), 1, 1, CAP_T2))
 
 # --- 2. node embeddings
-CAP_E1 = r"Each node $n$ stores a vector of numbers $h_n$, called its **embedding**"
+CAP_E1 = r"Each node $n$ stores a vector of numbers $h^{(n)}_0$, called its **embedding**"
+CAP_E1B = r"The superscript $(n)$ is the node. The subscript $0$ means !!before any layer!!"
 CAP_E2 = "The embedding **describes the node**. For our task it should reveal !!class A or class B!!"
 CAP_E3 = "Colour each number by its value, so the vector becomes a **column of colours**"
-CAP_E4 = r"Put the columns side by side to get the **embedding matrix** $\mathbf{H}$"
+CAP_E4 = r"Put the columns side by side to get the **embedding matrix** $\mathbf{H}_0$"
 CAP_E5 = "At the start these are only **raw input features**. !!Training makes them separate A from B!!"
-add(8, lambda p: render_embed(ease(p), 1, 0, 0, 0, CAP_E1))
 add(12, lambda p: render_embed(1, 1, ease(p), 0, 0, CAP_E1))
 hold(30, lambda p: render_embed(1, 1, 1, 0, 0, CAP_E1))
+hold(40, lambda p: render_embed(1, 1, 1, 0, 0, CAP_E1B))
 hold(40, lambda p: render_embed(1, 1, 1, 0, 0, CAP_E2))
 add(14, lambda p: render_embed(1, 1, 1, ease(p), 0, CAP_E3))
 hold(28, lambda p: render_embed(1, 1, 1, 1, 0, CAP_E3))
 add(20, lambda p: render_embed(1, 1, 1, 1, p, CAP_E4))
 hold(30, lambda p: render_embed(1, 1, 1, 1, 1, CAP_E4))
 hold(45, lambda p: render_embed(1, 1, 1, 1, 1, CAP_E5))
-add(7, lambda p: render_embed(1 - ease(p), 1, 1, 1, 1, CAP_E5))
 
 # --- 3. training
 n_tr = TRAIN["n"]
@@ -759,7 +826,8 @@ CX_TRAIN = cols(TRAIN["X"], CMAP, NORM_X)
 GREY_H1 = grey_like(n_tr, D1)
 GREY_P = grey_like(n_tr, D2)
 GREY_PRED = np.array([GREY] * n_tr)
-INFO_EMPTY = ["Epoch 0", "Loss –", f"Train accuracy –/{n_tr}"]
+INFO_EMPTY = ["Epoch 0", "Loss –", f"Accuracy –/{n_tr}"]
+SET_FROM = 2   # snapshot index from which the whole training set is shown
 INFO_TEST = ["Test graph", "No labels", "No weight updates"]
 INFO_SETS += [INFO_EMPTY, INFO_TEST]
 
@@ -768,18 +836,21 @@ def base_state(**kw):
     s = dict(graph=TRAIN, title="Training", caption="", W1=snaps[0]["W1"], W2=snaps[0]["W2"],
              glow1=0.0, glow2=0.0, frozen=0.0, update=0.0, in_offset=0.0, in_alpha=1.0, in_unlabelled=False,
              out_alpha=0.0, pred_cols=GREY_PRED, CX=CX_TRAIN, CH1=GREY_H1, CP=GREY_P, panel_alpha=1.0,
-             info=None, info_hl=None, loss_arrow=0.0)
+             info=None, info_hl=None, loss_arrow=0.0, in_travel=None, out_travel=None, set_alpha=0.0,
+             set_idx=0)
     s.update(kw)
     return s
 
 
-def info_lines(snap, prev=None):
+def info_lines(snap, prev=None, whole_set=False):
+    """Loss and accuracy of graph 1, or of the whole training set (whole_set=True)."""
+    loss_key, acc_key, total = ("set_loss", "set_acc", N_SET) if whole_set else ("loss", "acc", n_tr)
     trend_l = trend_a = ""
     if prev is not None:
-        trend_l = " ↓" if snap["loss"] < prev["loss"] - 1e-3 else ""
-        trend_a = " ↑" if snap["acc"] > prev["acc"] else ""
-    lines = [f"Epoch {snap['epoch']}", f"Loss {snap['loss']:.2g}{trend_l}",
-             f"Train accuracy {snap['acc']}/{n_tr}{trend_a}"]
+        trend_l = " ↓" if snap[loss_key] < prev[loss_key] - 1e-3 else ""
+        trend_a = " ↑" if snap[acc_key] > prev[acc_key] else ""
+    lines = [f"Epoch {snap['epoch']}", f"Loss {snap[loss_key]:.2g}{trend_l}",
+             f"Accuracy {snap[acc_key]}/{total}{trend_a}"]
     INFO_SETS.append(lines)
     return lines
 
@@ -788,13 +859,14 @@ def changed(new, old, amount):
     return [amount if a != b else 0.0 for a, b in zip(new, old)]
 
 
-CAP_MACHINE = r"The GCN (a kind of GNN) has **learnable weights** $W^{(1)}$ and $W^{(2)}$, one matrix per layer"
-CAP_FEED = r"The **training graph** goes in (features $h_n$, edges and labels)"
-add(8, lambda p: render_main(ease(p), base_state(caption=CAP_MACHINE, in_alpha=0.0, info=INFO_EMPTY)))
+CAP_MACHINE = r"The GCN (a kind of GNN) has **learnable weights** $\Omega_0$ and $\Omega_1$, one matrix per layer"
+CAP_LAYERS = r"!!The subscript counts the layers!!. Layer 1 gives $h^{(n)}_1$ and layer 2 gives $h^{(n)}_2$"
+CAP_FEED = r"The **training graph** goes in (features $h^{(n)}_0$, edges and labels)"
 hold(35, lambda p: render_main(1, base_state(caption=CAP_MACHINE, in_alpha=0.0, info=INFO_EMPTY)))
-add(14, lambda p: render_main(1, base_state(caption=CAP_FEED, in_offset=-2.0 * (1 - ease(p)), in_alpha=ease(p),
+add(14, lambda p: render_main(1, base_state(caption=CAP_FEED, in_offset=-2.0 * (1 - ease(p)),
                                             info=INFO_EMPTY)))
 hold(25, lambda p: render_main(1, base_state(caption=CAP_FEED, info=INFO_EMPTY)))
+hold(40, lambda p: render_main(1, base_state(caption=CAP_LAYERS, info=INFO_EMPTY)))
 
 CAP_REPEAT = "Each epoch repeats the **forward pass**, the **loss** and the **weight update**"
 CAP_FWD = r"**Forward pass**. First, what does **layer 1** do to one node?"
@@ -802,11 +874,10 @@ CAP_FWD = r"**Forward pass**. First, what does **layer 1** do to one node?"
 
 def add_mix_scene(snap):
     c1 = "Layer 1 looks at **node 3**, its **neighbours** and node 3 itself"
-    c2 = r"Each of these embeddings is multiplied by the **same weight matrix** $W^{(1)}$"
+    c2 = r"Each of these embeddings is multiplied by the **same weight matrix** $\Omega_0$"
     c3 = "The results are **added up**, each with its **edge weight**"
-    c4 = r"**ReLU** sets negative values to zero. This is the !!new embedding $h'_3$!!"
-    c5 = r"!!Every node does exactly the same!!, with the same $W^{(1)}$"
-    add(8, lambda p: render_mix(ease(p), snap, 0, 0, 0, 0, c1))
+    c4 = r"**ReLU** sets negative values to zero. This is the !!new embedding $h^{(3)}_1$!!"
+    c5 = r"!!Every node does exactly the same!!, with the same $\Omega_0$"
     add(14, lambda p: render_mix(1, snap, p, 0, 0, 0, c1))
     hold(30, lambda p: render_mix(1, snap, 1, 0, 0, 0, c1))
     add(18, lambda p: render_mix(1, snap, 1, p, 0, 0, c2))
@@ -816,45 +887,75 @@ def add_mix_scene(snap):
     add(10, lambda p: render_mix(1, snap, 1, 1, 1, ease(p), c4))
     hold(40, lambda p: render_mix(1, snap, 1, 1, 1, 1, c4))
     hold(30, lambda p: render_mix(1, snap, 1, 1, 1, 1, c5))
-    add(7, lambda p: render_mix(1 - ease(p), snap, 1, 1, 1, 1, c5))
+
+
+CAP_SET1 = "Now we look at the **whole training set**, which has many graphs"
+CAP_SET2 = r"Every graph has **known labels**. All of them go through the same $\Omega_0$ and $\Omega_1$"
+
+
+def add_set_intro(prev, snap):
+    """The training set appears under the input slot (graph 1 is the one we trained with so far)."""
+    st = dict(CH1=prev["CH1"], CP=prev["CP"], pred_cols=prev["pred"], info=prev["info"], out_alpha=1.0,
+              W1=snap["W1"], W2=snap["W2"])   # weights after the last update
+    add(12, lambda p: render_main(1, base_state(caption=CAP_SET1, set_alpha=ease(p), set_idx=0, **st)))
+    hold(45, lambda p: render_main(1, base_state(caption=CAP_SET1, set_alpha=1.0, set_idx=0, **st)))
+    hold(40, lambda p: render_main(1, base_state(caption=CAP_SET2, set_alpha=1.0, set_idx=0, **st)))
 
 
 prev = dict(CH1=GREY_H1, CP=GREY_P, pred=GREY_PRED, info=INFO_EMPTY, snap=None)
 for k, snap in enumerate(snaps):
     first, second = k == 0, k == 1
     slow = k <= 2  # until the loss has gone down and the accuracy has gone up once
-    cur = dict(CH1=cols(snap["H1"], CMAP, NORM_H1), CP=cols(snap["P"], CMAP, NORM_P),
-               pred=pred_colour(snap["P"]), info=info_lines(snap, prev["snap"]), snap=snap)
+    in_set = k >= SET_FROM
+    gi = (k - SET_FROM + 1) % len(GRAPHS) if in_set else 0       # graph shown this epoch
+    gr = GRAPHS[gi]
+    H1_k, P_k = snap["per"][gi]
+    comparable = (not in_set) or k > SET_FROM                     # trend arrows only between comparable numbers
+    cur = dict(CH1=cols(H1_k, CMAP, NORM_H1), CP=cols(P_k, CMAP, NORM_P), pred=pred_colour(P_k),
+               info=info_lines(snap, prev["snap"] if comparable else None, whole_set=in_set), snap=snap)
+    if in_set:
+        if k == SET_FROM:
+            add_set_intro(prev, snap)
+        # a new graph goes in, so its own embeddings start out grey
+        prev = dict(prev, CH1=grey_like(gr["n"], D1), CP=grey_like(gr["n"], D2), pred=np.array([GREY] * gr["n"]))
     if first:
-        n_f1, n_h1, n_f2, n_h2, n_loss, n_upd = 20, 25, 20, 35, 55, 60
-        cap_f1 = r"Layer 1 does this for **every node at once**, giving $h'_n$"
-        cap_f2 = r"Layer 2 repeats it with $W^{(2)}$. Softmax gives $h''_n$ (the **probabilities of A and B**)"
+        n_in, n_f1, n_h1, n_f2, n_h2, n_loss, n_upd = 18, 20, 25, 20, 35, 55, 60
+        cap_f1 = r"Layer 1 does this for **every node at once**, giving $h^{(n)}_1$"
+        cap_f2 = r"Layer 2 repeats it with $\Omega_1$. Softmax gives $h^{(n)}_2$ (the **probabilities of A and B**)"
         cap_loss = "The **loss** compares the predictions with the **true labels**"
         cap_upd = "Backpropagation updates the weights of !!both layers!!"
     elif second:
-        n_f1, n_h1, n_f2, n_h2, n_loss, n_upd = 14, 0, 14, 0, 50, 18
+        n_in, n_f1, n_h1, n_f2, n_h2, n_loss, n_upd = 12, 14, 0, 14, 0, 50, 18
         cap_f1 = cap_f2 = "Forward pass again, now with the **updated weights**"
-        cap_loss = r"Every $h'_n$ and $h''_n$ has changed, and !!the loss has gone down!!"
+        cap_loss = r"Every $h^{(n)}_1$ and $h^{(n)}_2$ has changed, and !!the loss has gone down!!"
         cap_upd = "Update the weights of both layers again"
     elif k == 2:
-        n_f1, n_h1, n_f2, n_h2, n_loss, n_upd = 8, 0, 8, 0, 40, 8
-        cap_f1 = cap_f2 = cap_upd = f"A few more epochs (now epoch {snap['epoch']})"
-        cap_loss = "The loss keeps going down and now !!the training accuracy goes up too!!"
+        n_in, n_f1, n_h1, n_f2, n_h2, n_loss, n_upd = 14, 10, 0, 12, 0, 45, 10
+        cap_f1 = cap_f2 = "Each epoch, **every graph** of the training set goes through the GCN"
+        cap_loss = "Loss and accuracy are now over the **whole training set**"
+        cap_upd = f"A few more epochs (now epoch {snap['epoch']})"
     else:
-        n_f1, n_h1, n_f2, n_h2, n_loss, n_upd = 4, 0, 4, 0, 8, 5
+        n_in, n_f1, n_h1, n_f2, n_h2, n_loss, n_upd = 8, 4, 0, 8, 0, 8, 5
         cap_f1 = cap_f2 = cap_loss = cap_upd = CAP_REPEAT
-    out_a = 0.0 if first else 1.0
-    W = dict(W1=snap["W1"], W2=snap["W2"])
+    out_a = 0.0  # the old prediction disappeared when the graph went in
+    W = dict(W1=snap["W1"], W2=snap["W2"], graph=gr, CX=cols(gr["X"], CMAP, NORM_X),
+             set_alpha=1.0 if in_set else 0.0, set_idx=gi)
+    cap_in = "The training graph **goes into the GCN**" if first else cap_f1
+
+    def f_in(p, prev=prev, cap=cap_in, W=W):
+        return render_main(1, base_state(caption=cap, in_travel=p, CH1=prev["CH1"], CP=prev["CP"],
+                                         pred_cols=prev["pred"], info=prev["info"],
+                                         out_alpha=0.0, **W))
 
     def f1(p, prev=prev, cur=cur, cap=cap_f1, out_a=out_a, W=W):
         return render_main(1, base_state(caption=cap, glow1=plateau(p, 0.25), CH1=lerp(prev["CH1"], cur["CH1"], ease(p)),
                                          CP=prev["CP"], pred_cols=prev["pred"], info=prev["info"], out_alpha=out_a, **W))
 
-    def f2(p, prev=prev, cur=cur, cap=cap_f2, first=first, W=W):
+    def f2(p, prev=prev, cur=cur, cap=cap_f2, W=W):
         return render_main(1, base_state(caption=cap, glow2=plateau(p, 0.25), CH1=cur["CH1"],
                                          CP=lerp(prev["CP"], cur["CP"], ease(p)),
                                          pred_cols=lerp(prev["pred"], cur["pred"], ease(p)), info=prev["info"],
-                                         out_alpha=ease(p) if first else 1.0, **W))
+                                         out_travel=p, **W))
 
     def f_loss(p, prev=prev, cur=cur, cap=cap_loss, slow=slow, W=W):
         hl = changed(cur["info"], prev["info"], plateau(p, 0.1) if slow else plateau(p, 0.3))
@@ -871,18 +972,21 @@ for k, snap in enumerate(snaps):
                                          info=prev["info"], out_alpha=1.0, **W))
 
     if first:
-        # zoom into layer 1, show what "mixing neighbours" means for one node, zoom back out
+        # Only the caption changes, then zoom into layer 1 to show what "mixing neighbours" means for one
+        # node and zoom back out. The graph goes into the GCN after that, right before layer 1 runs.
         def zoom_from(W=W):
             return render_main(1, base_state(caption=CAP_FWD, glow1=1.0, info=INFO_EMPTY, **W))
 
-        def zoom_back(W=W, cap=cap_f1):
-            return render_main(1, base_state(caption=cap, glow1=1.0, info=INFO_EMPTY, **W))
+        def zoom_back(W=W, cap=cap_in):
+            return render_main(1, base_state(caption=cap, info=INFO_EMPTY, **W))   # = first frame after it
 
+        hold(40, lambda p, W=W: render_main(1, base_state(caption=CAP_FWD, info=INFO_EMPTY, **W)))
         add(6, lambda p, W=W: render_main(1, base_state(caption=CAP_FWD, glow1=ease(p), info=INFO_EMPTY, **W)))
-        hold(22, lambda p: zoom_from())
+        hold(12, lambda p: zoom_from())
         add(18, lambda p: show_zoom(raster("zoom_in", zoom_from), ease(p)))
         add_mix_scene(snap)
         add(18, lambda p: show_zoom(raster("zoom_out", zoom_back), 1 - ease(p)))
+    add(n_in, f_in)
     add(n_f1, f1)
     if n_h1:
         hold(n_h1, f1_done)
@@ -894,27 +998,27 @@ for k, snap in enumerate(snaps):
     if k + 1 < len(snaps):
         nxt = snaps[k + 1]
 
-        def f_upd(p, cur=cur, snap=snap, nxt=nxt, cap=cap_upd):
+        def f_upd(p, cur=cur, snap=snap, nxt=nxt, cap=cap_upd, W=W):
             q = ease((p - 0.3) / 0.45)
-            return render_main(1, base_state(caption=cap, W1=lerp(snap["W1"], nxt["W1"], q),
-                                             W2=lerp(snap["W2"], nxt["W2"], q), update=plateau(p, 0.12),
+            return render_main(1, base_state(caption=cap, **dict(W, W1=lerp(snap["W1"], nxt["W1"], q),
+                                                                 W2=lerp(snap["W2"], nxt["W2"], q)),
+                                             update=plateau(p, 0.12),
                                              CH1=cur["CH1"], CP=cur["CP"], pred_cols=cur["pred"], out_alpha=1.0,
                                              info=cur["info"]))
 
         add(n_upd, f_upd)
     prev = cur
+    last_W = W
 
 # --- training done
 last = prev
-done = dict(W1=W1_final, W2=W2_final, CH1=last["CH1"], CP=last["CP"], pred_cols=last["pred"], out_alpha=1.0,
-            info=last["info"])
-CAP_DONE1 = r"Training finished. !!Nodes of the same class now have similar $h''_n$!!"
+done = dict(last_W, W1=W1_final, W2=W2_final, CH1=last["CH1"], CP=last["CP"], pred_cols=last["pred"],
+            out_alpha=1.0, info=last["info"])
+CAP_DONE1 = r"Training finished. !!Nodes of the same class now have similar $h^{(n)}_2$!!"
 CAP_DONE2 = "The weights are now **frozen**. They will not change any more"
 hold(45, lambda p: render_main(1, base_state(caption=CAP_DONE1, **done)))
 add(10, lambda p: render_main(1, base_state(caption=CAP_DONE2, frozen=ease(p), **done)))
 hold(25, lambda p: render_main(1, base_state(caption=CAP_DONE2, frozen=1.0, **done)))
-add(8, lambda p: render_main(1, base_state(caption=CAP_DONE2, frozen=1.0, panel_alpha=1 - ease(p),
-                                           **dict(done, out_alpha=1 - ease(p), in_alpha=1 - ease(p)))))
 
 # --- 4. test
 n_te = TEST["n"]
@@ -926,13 +1030,13 @@ test_base = dict(graph=TEST, title="Testing", W1=W1_final, W2=W2_final, frozen=1
                  pred_cols=np.array([GREY] * n_te), info=INFO_TEST)
 CAP_TEST_IN = "A **new test graph** goes in. Its labels are **unknown**"
 CAP_TEST_FWD = "One forward pass with the trained weights !!activates the embeddings!!"
-CAP_TEST_OUT = r"Each test node is !!classified from its $h''_n$!!"
-add(14, lambda p: render_main(1, base_state(caption=CAP_TEST_IN, in_offset=-2.0 * (1 - ease(p)),
-                                            in_alpha=ease(p), panel_alpha=ease(p), **test_base)))
+CAP_TEST_OUT = r"Each test node is !!classified from its $h^{(n)}_2$!!"
+add(14, lambda p: render_main(1, base_state(caption=CAP_TEST_IN, in_offset=-2.0 * (1 - ease(p)), **test_base)))
 hold(30, lambda p: render_main(1, base_state(caption=CAP_TEST_IN, **test_base)))
+add(14, lambda p: render_main(1, base_state(caption=CAP_TEST_FWD, in_travel=p, **test_base)))
 add(16, lambda p: render_main(1, base_state(caption=CAP_TEST_FWD, glow1=plateau(p, 0.25),
                                             **dict(test_base, CH1=lerp(test_base["CH1"], CH1_TEST, ease(p))))))
-add(16, lambda p: render_main(1, base_state(caption=CAP_TEST_FWD, glow2=plateau(p, 0.25), out_alpha=ease(p),
+add(16, lambda p: render_main(1, base_state(caption=CAP_TEST_FWD, glow2=plateau(p, 0.25), out_travel=p,
                                             **dict(test_base, CH1=CH1_TEST,
                                                    CP=lerp(test_base["CP"], CP_TEST, ease(p)),
                                                    pred_cols=lerp(test_base["pred_cols"], pred_test, ease(p))))))
@@ -990,9 +1094,10 @@ def embed(path):
         "source": [
             f"![Animation of node embeddings changing while a GCN is trained](attachment:{ATTACHMENT_NAME})\n",
             "\n",
-            "*A two-layer GCN learns node classification on a toy graph, where every node is class A or class B. "
+            "*A two-layer GCN learns node classification from a training set of small toy graphs, "
+            "where every node is class A or class B. "
             "Each node's embedding is drawn as a column of colours. Training updates the weights of both layers, "
-            "which changes the embeddings $h'_n$ and $h''_n$ that the layers produce. The trained model then "
+            "which changes the embeddings $h^{(n)}_1$ and $h^{(n)}_2$ that the layers produce. The trained model then "
             "classifies the nodes of an unseen graph in one forward pass.*",
         ],
     }
