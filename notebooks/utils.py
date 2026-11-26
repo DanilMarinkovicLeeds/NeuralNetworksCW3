@@ -136,38 +136,27 @@ def load_dataset(name, device=None, root="./data", sparse_features=False):
     return dataset, data.to(device), device
 
 
-def _build_gat(dataset, device, v2):
-    model = GAT(
-        in_channels=dataset.num_features,
-        hidden_channels=8,
-        num_layers=2,
-        out_channels=dataset.num_classes,
-        heads=8,
-        dropout=0.6,
-        v2=v2,
-    )
-    # PyG's GAT uses `heads` in every layer, including the output layer, where
-    # it averages them. Each output head stores a num_classes-wide message per
-    # edge, so 8 heads need 8x the memory (several GB on CoraFull/ogbn-arxiv).
-    # Use a single output head instead, as the original GAT paper does on Cora.
-    # Everything else (hidden layer, activation, dropout) is unchanged.
-    Conv = GATv2Conv if v2 else GATConv
-    model.convs[-1] = Conv(
-        model.convs[-1].in_channels,
-        dataset.num_classes,
-        heads=1,
-        concat=False,
-        dropout=0.6,
-    )
-    return model.to(device)
-
-
 def make_gat(dataset, device):
-    return _build_gat(dataset, device, v2=False)
+    return GAT(
+    in_channels=dataset.num_features, # 1433
+    hidden_channels=256,
+    num_layers=3,
+    out_channels=dataset.num_classes, # 7
+    heads=8,
+    dropout=0.6,
+    ).to(device)
 
 
 def make_gatv2(dataset, device):
-    return _build_gat(dataset, device, v2=True)
+    return GAT(
+    in_channels=dataset.num_features,
+    hidden_channels=256,
+    num_layers=3,
+    out_channels=dataset.num_classes,
+    heads=8,
+    dropout=0.6,
+    v2=True,
+    ).to(device)
 
 
 def _metrics(out, data, mask):
@@ -224,14 +213,15 @@ def train_model(model, data, seed=0, lr=0.005, weight_decay=5e-4, epochs=200):
             best_val = val_acc
             best_state = deepcopy(model.state_dict())
 
+
     model.load_state_dict(best_state)
     return model, history
 
 
-def run(model_fn, dataset, data, device, seed):
+def run(model_fn, dataset, data, device, seed, lr):
     torch.manual_seed(seed)
     model = model_fn(dataset, device)
-    return train_model(model, data, seed=seed)
+    return train_model(model, data, seed=seed, lr=lr)
 
 
 def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
