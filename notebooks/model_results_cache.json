@@ -1,0 +1,17 @@
+{
+  "source": "previous notebook output rounded to 3 decimals; replaced after the next full run",
+  "results": {
+    "GAT": {
+      "acc_mean": 0.806,
+      "acc_std": 0.014,
+      "loss_mean": 1.058,
+      "loss_std": 0.287
+    },
+    "GATv2": {
+      "acc_mean": 0.799,
+      "acc_std": 0.013,
+      "loss_mean": 0.797,
+      "loss_std": 0.120
+    }
+  }
+}

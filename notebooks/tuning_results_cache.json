@@ -1,0 +1,102 @@
+[
+  {
+    "model": "GAT",
+    "num_layers": 2,
+    "hidden": 64,
+    "lr": 0.001,
+    "val_acc": 0.803,
+    "val_std": 0.011,
+    "val_loss": 1.099,
+    "rank": 1
+  },
+  {
+    "model": "GAT",
+    "num_layers": 2,
+    "hidden": 64,
+    "lr": 0.005,
+    "val_acc": 0.803,
+    "val_std": 0.008,
+    "val_loss": 0.857,
+    "rank": 2
+  },
+  {
+    "model": "GAT",
+    "num_layers": 3,
+    "hidden": 256,
+    "lr": 0.005,
+    "val_acc": 0.802,
+    "val_std": 0.012,
+    "val_loss": 0.924,
+    "rank": 3
+  },
+  {
+    "model": "GAT",
+    "num_layers": 2,
+    "hidden": 64,
+    "lr": 0.01,
+    "val_acc": 0.801,
+    "val_std": 0.003,
+    "val_loss": 0.761,
+    "rank": 4
+  },
+  {
+    "model": "GAT",
+    "num_layers": 3,
+    "hidden": 256,
+    "lr": 0.001,
+    "val_acc": 0.799,
+    "val_std": 0.010,
+    "val_loss": 0.840,
+    "rank": 5
+  },
+  {
+    "model": "GATv2",
+    "num_layers": 3,
+    "hidden": 64,
+    "lr": 0.005,
+    "val_acc": 0.806,
+    "val_std": 0.014,
+    "val_loss": 0.836,
+    "rank": 1
+  },
+  {
+    "model": "GATv2",
+    "num_layers": 3,
+    "hidden": 128,
+    "lr": 0.005,
+    "val_acc": 0.804,
+    "val_std": 0.010,
+    "val_loss": 0.842,
+    "rank": 2
+  },
+  {
+    "model": "GATv2",
+    "num_layers": 3,
+    "hidden": 128,
+    "lr": 0.001,
+    "val_acc": 0.803,
+    "val_std": 0.012,
+    "val_loss": 0.994,
+    "rank": 3
+  },
+  {
+    "model": "GATv2",
+    "num_layers": 3,
+    "hidden": 64,
+    "lr": 0.01,
+    "val_acc": 0.802,
+    "val_std": 0.010,
+    "val_loss": 0.843,
+    "rank": 4
+  },
+  {
+    "model": "GATv2",
+    "num_layers": 3,
+    "hidden": 128,
+    "lr": 0.01,
+    "val_acc": 0.802,
+    "val_std": 0.012,
+    "val_loss": 0.882,
+    "rank": 5
+  }
+]
