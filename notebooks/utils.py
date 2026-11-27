@@ -136,38 +136,35 @@ def load_dataset(name, device=None, root="./data", sparse_features=False):
     return dataset, data.to(device), device
 
 
-def _build_gat(dataset, device, cfg, v2):
+def _build_gat(dataset, device, hparams, v2):
     model = GAT(
-        in_channels=dataset.num_features,  # 1433
-        hidden_channels=cfg["hidden"],
-        num_layers=cfg["num_layers"],
-        out_channels=dataset.num_classes,  # 7
-        heads=8,
+        in_channels=dataset.num_features,
+        hidden_channels=hparams["hidden"], # Rows of the H_k after stacking the heads
+        num_layers=hparams["num_layers"],
+        out_channels=dataset.num_classes,
+        heads=8, # Heads per layer, which work in parallel (input from last layer goes independently to each of the heads of the current layer)
         dropout=0.6,
         v2=v2,
     )
-    # PyG's GAT uses `heads` in every layer, including the output layer, where
-    # it averages them. Each output head stores a num_classes-wide message per
-    # edge, so 8 heads need 8x the memory (several GB on CoraFull/ogbn-arxiv).
-    # Use a single output head instead, as the original GAT paper does on Cora.
-    # Everything else (hidden layer, activation, dropout) is unchanged.
-    Conv = GATv2Conv if v2 else GATConv
-    model.convs[-1] = Conv(
+    # PyG's GAT uses `heads` in every layer, including the output layer, where it averages them. Each output head stores a num_classes-wide message per edge, so 8 heads need 8x the memory (several GB on CoraFull/ogbn-arxiv).
+    # Fix: As in the original GAT paper, use a single output head instead
+    output_conv = GATv2Conv if v2 else GATConv
+    model.convs[-1] = output_conv(
         model.convs[-1].in_channels,
         dataset.num_classes,
         heads=1,
-        concat=False,
+        concat=False, # Doesn't really do anything because there aren't more heads to stack
         dropout=0.6,
     )
-    return model.to(device)
+    return model.to(device) # Tells computer to use GPU if available, else CPU
 
 
-def make_gat(dataset, device, cfg):
-    return _build_gat(dataset, device, cfg, v2=False)
+def make_gat(dataset, device, hparams):
+    return _build_gat(dataset, device, hparams, v2=False)
 
 
-def make_gatv2(dataset, device, cfg):
-    return _build_gat(dataset, device, cfg, v2=True)
+def make_gatv2(dataset, device, hparams):
+    return _build_gat(dataset, device, hparams, v2=True)
 
 
 def _metrics(out, data, mask):
@@ -228,10 +225,10 @@ def train_model(model, data, seed=0, lr=0.005, weight_decay=5e-4, epochs=200):
     return model, history
 
 
-def run(model_fn, dataset, data, device, seed, cfg):
+def run(model_fn, dataset, data, device, seed, hparams):
     torch.manual_seed(seed)
-    model = model_fn(dataset, device, cfg)
-    return train_model(model, data, seed=seed, lr=cfg["lr"])
+    model = model_fn(dataset, device, hparams)
+    return train_model(model, data, seed=seed, lr=hparams["lr"])
 
 
 def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
