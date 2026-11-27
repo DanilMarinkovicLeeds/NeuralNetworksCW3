@@ -12,10 +12,6 @@ dependencies = [
     "scipy==1.18.1",
     "matplotlib==3.11.2",
     "ipywidgets==8.1.9",
-
-	# OGB datasets (ogbn-arxiv for the noise experiment in notebook two).
-    # utils.py only imports it when an OGB dataset is loaded.
-    "ogb>=1.3.6",
 ]
 
 [dependency-groups]
