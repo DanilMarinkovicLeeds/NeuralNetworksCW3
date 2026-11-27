@@ -10,7 +10,7 @@ import torch_geometric.transforms as T
 from torch_geometric.datasets import Amazon, Coauthor, CoraFull, Planetoid
 from torch_geometric.nn import GAT, GATConv, GATv2Conv
 
-DEFAULT_SEEDS = (0, 1, 2)
+DEFAULT_SEEDS = range(100, 110)
 NOISE_RATIOS = [round(index / 10, 1) for index in range(6)]
 
 # Fallback split for datasets that have no official split (see split_data).
@@ -136,38 +136,35 @@ def load_dataset(name, device=None, root="./data", sparse_features=False):
     return dataset, data.to(device), device
 
 
-def _build_gat(dataset, device, v2):
+def _build_gat(dataset, device, hparams, v2):
     model = GAT(
         in_channels=dataset.num_features,
-        hidden_channels=8,
-        num_layers=2,
+        hidden_channels=hparams["hidden"], # Rows of the H_k after stacking the heads
+        num_layers=hparams["num_layers"],
         out_channels=dataset.num_classes,
-        heads=8,
+        heads=8, # Heads per layer, which work in parallel (input from last layer goes independently to each of the heads of the current layer)
         dropout=0.6,
         v2=v2,
     )
-    # PyG's GAT uses `heads` in every layer, including the output layer, where
-    # it averages them. Each output head stores a num_classes-wide message per
-    # edge, so 8 heads need 8x the memory (several GB on CoraFull/ogbn-arxiv).
-    # Use a single output head instead, as the original GAT paper does on Cora.
-    # Everything else (hidden layer, activation, dropout) is unchanged.
-    Conv = GATv2Conv if v2 else GATConv
-    model.convs[-1] = Conv(
+    # PyG's GAT uses `heads` in every layer, including the output layer, where it averages them. Each output head stores a num_classes-wide message per edge, so 8 heads need 8x the memory (several GB on CoraFull/ogbn-arxiv).
+    # Fix: As in the original GAT paper, use a single output head instead
+    output_conv = GATv2Conv if v2 else GATConv
+    model.convs[-1] = output_conv(
         model.convs[-1].in_channels,
         dataset.num_classes,
         heads=1,
-        concat=False,
+        concat=False, # Doesn't really do anything because there aren't more heads to stack
         dropout=0.6,
     )
-    return model.to(device)
+    return model.to(device) # Tells computer to use GPU if available, else CPU
 
 
-def make_gat(dataset, device):
-    return _build_gat(dataset, device, v2=False)
+def make_gat(dataset, device, hparams):
+    return _build_gat(dataset, device, hparams, v2=False)
 
 
-def make_gatv2(dataset, device):
-    return _build_gat(dataset, device, v2=True)
+def make_gatv2(dataset, device, hparams):
+    return _build_gat(dataset, device, hparams, v2=True)
 
 
 def _metrics(out, data, mask):
@@ -228,10 +225,10 @@ def train_model(model, data, seed=0, lr=0.005, weight_decay=5e-4, epochs=200):
     return model, history
 
 
-def run(model_fn, dataset, data, device, seed):
+def run(model_fn, dataset, data, device, seed, hparams):
     torch.manual_seed(seed)
-    model = model_fn(dataset, device)
-    return train_model(model, data, seed=seed)
+    model = model_fn(dataset, device, hparams)
+    return train_model(model, data, seed=seed, lr=hparams["lr"])
 
 
 def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
