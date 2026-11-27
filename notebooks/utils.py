@@ -10,7 +10,7 @@ import torch_geometric.transforms as T
 from torch_geometric.datasets import Amazon, Coauthor, CoraFull, Planetoid
 from torch_geometric.nn import GAT, GATConv, GATv2Conv
 
-DEFAULT_SEEDS = (0, 1, 2)
+DEFAULT_SEEDS = range(100, 110)
 NOISE_RATIOS = [round(index / 10, 1) for index in range(6)]
 
 # Fallback split for datasets that have no official split (see split_data).
@@ -136,12 +136,12 @@ def load_dataset(name, device=None, root="./data", sparse_features=False):
     return dataset, data.to(device), device
 
 
-def _build_gat(dataset, device, v2):
+def _build_gat(dataset, device, cfg, v2):
     model = GAT(
-        in_channels=dataset.num_features,
-        hidden_channels=8,
-        num_layers=2,
-        out_channels=dataset.num_classes,
+        in_channels=dataset.num_features,  # 1433
+        hidden_channels=cfg["hidden"],
+        num_layers=cfg["num_layers"],
+        out_channels=dataset.num_classes,  # 7
         heads=8,
         dropout=0.6,
         v2=v2,
@@ -162,12 +162,12 @@ def _build_gat(dataset, device, v2):
     return model.to(device)
 
 
-def make_gat(dataset, device):
-    return _build_gat(dataset, device, v2=False)
+def make_gat(dataset, device, cfg):
+    return _build_gat(dataset, device, cfg, v2=False)
 
 
-def make_gatv2(dataset, device):
-    return _build_gat(dataset, device, v2=True)
+def make_gatv2(dataset, device, cfg):
+    return _build_gat(dataset, device, cfg, v2=True)
 
 
 def _metrics(out, data, mask):
@@ -228,10 +228,10 @@ def train_model(model, data, seed=0, lr=0.005, weight_decay=5e-4, epochs=200):
     return model, history
 
 
-def run(model_fn, dataset, data, device, seed):
+def run(model_fn, dataset, data, device, seed, cfg):
     torch.manual_seed(seed)
-    model = model_fn(dataset, device)
-    return train_model(model, data, seed=seed)
+    model = model_fn(dataset, device, cfg)
+    return train_model(model, data, seed=seed, lr=cfg["lr"])
 
 
 def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
