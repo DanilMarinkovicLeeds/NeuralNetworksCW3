@@ -225,10 +225,10 @@ def train_model(model, data, seed=0, lr=0.005, weight_decay=5e-4, epochs=200):
     return model, history
 
 
-def run(model_fn, dataset, data, device, seed, hparams):
+def run(model_fn, dataset, data, device, seed, hparams, epochs=200):
     torch.manual_seed(seed)
     model = model_fn(dataset, device, hparams)
-    return train_model(model, data, seed=seed, lr=hparams["lr"])
+    return train_model(model, data, seed=seed, lr=hparams["lr"], epochs=epochs)
 
 
 def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
