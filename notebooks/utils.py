@@ -10,7 +10,7 @@ import torch_geometric.transforms as T
 from torch_geometric.datasets import Amazon, Coauthor, CoraFull, Planetoid
 from torch_geometric.nn import GAT, GATConv, GATv2Conv
 
-DEFAULT_SEEDS = range(100, 110)
+DEFAULT_SEEDS = [0, 1, 2]
 NOISE_RATIOS = [round(index / 10, 1) for index in range(6)]
 
 # Fallback split for datasets that have no official split (see split_data).
