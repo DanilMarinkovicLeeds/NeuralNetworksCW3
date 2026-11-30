@@ -1,6 +1,9 @@
 import os
+import json
+from pathlib import Path
 from copy import deepcopy
 from functools import partial
+from itertools import product
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -229,6 +232,105 @@ def run(model_fn, dataset, data, device, seed, hparams, epochs=200):
     torch.manual_seed(seed)
     model = model_fn(dataset, device, hparams)
     return train_model(model, data, seed=seed, lr=hparams["lr"], epochs=epochs)
+
+MODEL_FNS = [("GAT", make_gat), ("GATv2", make_gatv2)]
+
+# Brody et al. (2022), Appendix B.1
+DEFAULT_GRID = [
+    {"num_layers": L, "hidden": H, "lr": lr}
+    for L, H, lr in product([2, 3, 6], [64, 128, 256], [5e-4, 1e-3, 5e-3, 1e-2])
+]
+
+
+def get_cache_dir():
+    """notebooks/cache, whether the notebook runs from the repo root or from notebooks/."""
+    notebook_dir = Path("notebooks") if Path("notebooks").is_dir() else Path(".")
+    cache_dir = notebook_dir / "cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return cache_dir
+
+
+def training_and_tuning(quick, dataset, data, device,
+                        cache_name="tuning_results_cache.json",
+                        grid=None, seeds=None, epochs=200):
+    """Grid-search each model on data, ranking configurations by validation accuracy.
+
+    quick=True loads the results from cache/<cache_name>; quick=False runs the
+    search and overwrites that file. Give every experiment its own cache_name
+    (e.g. one per noise level in nb2), so no notebook overwrites another's cache.
+
+    seeds are the training seeds averaged per configuration (default: the first
+    three DEFAULT_SEEDS, as in nb1). Returns (model_fns, results).
+    """
+    grid = DEFAULT_GRID if grid is None else grid
+    seeds = list(DEFAULT_SEEDS)[:3] if seeds is None else list(seeds)
+    cache_path = get_cache_dir() / cache_name
+
+    if quick:
+        if not cache_path.is_file():
+            raise FileNotFoundError(
+                f"Tuning cache not found: {cache_path.resolve()}. "
+                "Run once with QUICK = False to create it."
+            )
+        with cache_path.open() as f:
+            results = json.load(f)
+        print(f"Loaded {len(results)} cached tuning results from {cache_path}")
+        return MODEL_FNS, results
+
+    partial_path = cache_path.with_name(cache_path.stem + ".partial.json")
+    results = []
+    for name, fn in MODEL_FNS:
+        for i, hparams in enumerate(grid):
+            accs, losses = [], []
+            for seed in seeds:
+                _, h = run(fn, dataset, data, device, seed, hparams, epochs=epochs)
+                best_epoch = int(np.argmax(h["val_acc"]))
+                accs.append(h["val_acc"][best_epoch])
+                losses.append(h["val_loss"][best_epoch])
+
+            results.append({"model": name, **hparams,
+                            "val_acc": float(np.mean(accs)),
+                            "val_std": float(np.std(accs)),
+                            "val_loss": float(np.mean(losses))})
+            print(f"{name} {i + 1}/{len(grid)} {hparams}  val_acc {results[-1]['val_acc']:.3f}")
+            with partial_path.open("w") as f:  # progress, in case the run is interrupted
+                json.dump(results, f, indent=1)
+
+    for name, _ in MODEL_FNS:
+        ranked = sorted(
+            (r for r in results if r["model"] == name),
+            key=lambda r: (-r["val_acc"], r["val_loss"]),
+        )
+        for rank, result in enumerate(ranked, start=1):
+            result["rank"] = rank
+
+    with cache_path.open("w") as f:
+        json.dump(results, f, indent=1)
+    partial_path.unlink(missing_ok=True)
+    print(f"Saved {len(results)} tuning results to {cache_path}")
+    return MODEL_FNS, results
+
+
+def best_tuned(model_fns, results, top_k=5, verbose=True):
+    """Best hyperparameters per model: {"GAT": {"num_layers", "hidden", "lr"}, ...}.
+
+    These are hyperparameters, not trained models: pass them to
+    run(..., hparams=best[name]) to train a model for each seed.
+    """
+    best = {}
+    for name, _ in model_fns:
+        rs = sorted((r for r in results if r["model"] == name), key=lambda r: r["rank"])
+        if not rs:
+            raise ValueError(f"No tuning results for model {name!r}")
+        best[name] = {k: rs[0][k] for k in ("num_layers", "hidden", "lr")}
+
+        if verbose:
+            print(f"{name} top {top_k}:")
+            for r in rs[:top_k]:
+                print(f"  layers={r['num_layers']} hidden={r['hidden']} lr={r['lr']}  "
+                      f"val_acc {r['val_acc']:.3f} ± {r['val_std']:.3f}  val_loss {r['val_loss']:.3f}")
+            print(f"  chosen: {best[name]}\n")
+    return best
 
 
 def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
