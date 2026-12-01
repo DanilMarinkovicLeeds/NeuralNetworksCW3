@@ -1,0 +1,47 @@
+{
+ "dataset": "Computers",
+ "noise_ratios": [
+  0.5
+ ],
+ "seeds": [
+  0,
+  1,
+  2
+ ],
+ "hparams": {
+  "0.5": {
+   "GAT": {
+    "num_layers": 2,
+    "hidden": 64,
+    "feat_dropout": 0.6,
+    "attn_dropout": 0.3,
+    "weight_decay": 0.01,
+    "lr": 0.00197
+   },
+   "GATv2": {
+    "num_layers": 2,
+    "hidden": 64,
+    "feat_dropout": 0.6,
+    "attn_dropout": 0.3,
+    "weight_decay": 0.01,
+    "lr": 0.0039
+   }
+  }
+ },
+ "accuracies": {
+  "GAT": [
+   [
+    0.6690310835838318,
+    0.653410792350769,
+    0.6397525072097778
+   ]
+  ],
+  "GATv2": [
+   [
+    0.5260338187217712,
+    0.669785737991333,
+    0.6623151302337646
+   ]
+  ]
+ }
+}

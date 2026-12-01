@@ -1,0 +1,47 @@
+{
+ "dataset": "Photo",
+ "noise_ratios": [
+  0.5
+ ],
+ "seeds": [
+  0,
+  1,
+  2
+ ],
+ "hparams": {
+  "0.5": {
+   "GAT": {
+    "num_layers": 2,
+    "hidden": 64,
+    "feat_dropout": 0.6,
+    "attn_dropout": 0.3,
+    "weight_decay": 0.03,
+    "lr": 0.00197
+   },
+   "GATv2": {
+    "num_layers": 2,
+    "hidden": 64,
+    "feat_dropout": 0.6,
+    "attn_dropout": 0.3,
+    "weight_decay": 0.03,
+    "lr": 0.00197
+   }
+  }
+ },
+ "accuracies": {
+  "GAT": [
+   [
+    0.7604138255119324,
+    0.7015172839164734,
+    0.7864828109741211
+   ]
+  ],
+  "GATv2": [
+   [
+    0.7613793611526489,
+    0.779862105846405,
+    0.7348966002464294
+   ]
+  ]
+ }
+}
