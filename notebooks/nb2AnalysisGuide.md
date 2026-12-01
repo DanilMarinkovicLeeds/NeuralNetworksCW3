@@ -160,3 +160,142 @@ The attention analysis is being developed separately. These points concern what 
 - **Not carried over from the earlier notes:**
   - a warning about a pilot claim that test-set sampling contributes about 0.3 percentage points of error, because that claim no longer appears in the notebooks or the README
   - the file's final sentence, which was cut off
+
+## 15. Added comments (1 December 2026)
+
+These comments come from a first look at the results. The numbers come from a quick script and are not in NB2 yet. A gap is GATv2 − GAT test accuracy.
+
+### 15.1 Failed runs
+
+Four of the 360 evaluation runs failed to train.
+
+| Condition | Model | Seed | Test accuracy | Kept epoch | Stopped at |
+|---|---|---|---|---|---|
+| Computers, p = 0.2 | GAT | 0 | 0.154 | 7 | 57 |
+| Computers, p = 0.5 | GAT | 0 | 0.033 | 6 | 56 |
+| Photo split 2, p = 0.5 | GAT | 9 | 0.344 | 47 | 97 |
+| Photo split 3, p = 0 | GATv2 | 9 | 0.107 | 1 | 51 |
+
+- **Cause.** The failures come from the stopping rule rather than from either model. In the two Computers runs the training loss stayed around 2.3–2.6 for about 50 epochs. That is no better than a uniform guess over 10 classes (ln 10 ≈ 2.30). The loss was just starting to fall when the patience of 50 epochs ran out. The kept weights are therefore from the first few epochs. I have not looked at the loss curves of the two Photo runs, but their training accuracy at the kept epoch is also close to chance (0.39 and 0.13).
+- **Both models.** GATv2 fails too (Photo split 3). In tuning, about 7% of the Photo and Computers runs stopped within 70 epochs (159 for GAT and 212 for GATv2, out of 2,720 each). Some of these will be configurations that never learn, so the count is only an upper bound. Either way, the failures are not evidence that GAT copes worse with noise.
+- **Why it matters.** One failed run moves a 10-seed mean by several points. This is why the printed means in NB2 differ from the medians.
+
+| Condition | Mean gap printed in NB2 | Mean gap without the failed run |
+|---|---|---|
+| Computers, p = 0.2 | +0.0538 | −0.0025 |
+| Computers, p = 0.5 | +0.0984 | +0.0389 |
+| Photo split 2, p = 0.5 | +0.0439 | −0.0032 |
+| Photo split 3, p = 0 | −0.0688 | +0.0123 |
+
+- **What I suggest.**
+  - Flag failed runs with a rule that uses only training and validation signals. The four runs above kept weights with a validation accuracy of 0.33 or less. All 356 other runs are at 0.71 or above. A threshold such as "validation accuracy at the kept epoch below 0.5" therefore separates them cleanly.
+  - Apply the rule to both models in every condition. Report the results with and without the flagged runs.
+  - Say that we wrote the rule after seeing the results. It is still defensible because it does not use test accuracy. It also flags a GATv2 run.
+  - Report medians, the number of seeds where GATv2 is ahead and Wilcoxon tests next to the means.
+  - Plot medians or the individual seeds instead of mean ± std. The current Computers plot shows a GAT dip at p = 0.2 that comes from one run.
+- **A fix we are not making.** Not letting early stopping trigger before, say, epoch 100 would remove the cause. It would mean rerunning everything (tuning included) after we have seen the test results. I would treat it as a limitation instead.
+- **To check.** I think Shchur et al. (2018, Table 1) report standard deviations of about ±19–20 points for GAT on Computers and Photo. If so, this may be the same failure mode. We could then cite it as a known problem.
+
+### 15.2 The epoch cap
+
+GAT at p = 0.4 on Computers (seed 0) reached the 1,000-epoch cap. Its tuned learning rate is 0.00117, at the bottom of the range. Its other runs at that level took 605 to 847 epochs. The stopping-rule justification relies on the cap never binding, so this should be stated there.
+
+### 15.3 The Computers check
+
+- The check is valid. It changes a setting we did not search over (the graph). It repeats the whole protocol with tuning included.
+- Tuning chose the same configuration for both models at p = 0, 0.2, 0.3 and 0.5. Those comparisons are therefore not affected by different regularisation (check 1 in section 6). NB2 does not mention this yet.
+- NB2 has no analysis for Computers yet, only the plot.
+
+| | Photo (split 0) | Computers | Computers without seed 0 |
+|---|---|---|---|
+| Median gap at p = 0.5 | +0.028 | +0.035 | +0.028 |
+| Seeds where GATv2 is ahead at p = 0.5 | 8/10 | 9/10 | 8/9 |
+| Wilcoxon p at p = 0.5 | 0.010 | 0.004 | 0.008 |
+| Median drop from p = 0 to 0.5, GAT ÷ GATv2 | 1.77 | 1.54 | 1.63 |
+| Wilcoxon p for the per-seed slopes (section 4) | 0.006 | 0.027 | 0.055 |
+
+- The conclusion at p = 0.5 survives. GAT loses about 1.5 times as much accuracy as GATv2 on both datasets. Without seed 0 the mean gap on Computers is +0.039 (95% interval +0.009 to +0.069), which is close to Photo's.
+- The claim that the gap grows steadily with noise is weaker. On Computers the gap stays around zero up to p = 0.3. It only opens at p = 0.4 and 0.5.
+
+### 15.4 Split 2
+
+- Once the failed run is removed, GATv2 is not ahead on split 2 at p = 0.5 (gap −0.0032, ahead in 3 of 9 seeds). The conclusion at p = 0.5 therefore holds in 4 of 5 settings (Photo splits 0, 1 and 3, plus Computers) rather than in all of them.
+- The tuning files suggest the cause is the configuration tuning picked rather than the split itself.
+  - At p = 0.5 on split 2, GATv2 beats GAT on validation at 12 of the 15 configurations that are in the top half for both models. The other splits show the same pattern (13/14 on split 0, 13/14 on split 1 and 16/16 on split 3).
+  - GATv2's top four configurations on split 2 are within 0.34 points of validation accuracy. That is less than one validation node on average, so it is effectively a tie.
+  - The tie went to the least regularised configuration (feature dropout 0.23, weight decay 0.00015). On splits 0, 1 and 3, GATv2 chose a much more regularised one (feature dropout 0.58, attention dropout 0.76, weight decay 0.0029). This fits point 2 of the pilot study, which found that regularisation interacts with noise.
+- This is based on validation accuracy, so it is a likely explanation rather than a proven one. We should not swap in another configuration and report its test result as the main number, because that would be choosing on test results.
+- Shchur et al. (2018) warned that splits can change which model ranks best. The check did what it was meant to do. It shows that our result depends partly on the tuning outcome.
+
+### 15.5 Would more noise help?
+
+Probably not.
+
+- At p = 0.5 the gap is already clear in 4 of 5 settings. Split 2's problem is the tuning tie, which more noise would not obviously fix.
+- The flat middle on Computers is about the number of seeds rather than the amount of noise. The gaps there are about +0.01, while seeds differ from each other by 2 to 3 points. Ten seeds cannot reliably detect a 1-point gap. We cannot tell "no effect at low noise" from "too small to detect", so we should say that rather than claim there is no effect.
+- Brody et al. (2022) used p up to 0.5, so our range needs no defence.
+- Adding levels now would extend the experiment after we have seen the test results. Each new level also needs its own tuning (32 configurations × 5 seeds × 2 models) before evaluation.
+- Higher noise belongs in the limitations or future work, since it would test whether the gap keeps widening. If we run it anyway, we should label it exploratory.
+
+### 15.6 The attention analysis and the brief
+
+- **The result does not have to be positive.** The brief says "A well-run negative result is as good as a positive one, but often harder to conclusively show" (page 1). The 70–100% band says "A well-executed, well-explained negative result can reach this band". The marks depend on how well the analysis is run and explained.
+- **Why we need it.** The 70–100% band asks for analyses that "produce evidence that distinguishes between alternative explanations of the result". Our accuracy result has more than one possible explanation. GATv2 may give fake edges less weight, which is Brody et al.'s explanation. The models may also differ in regularisation (section 6) or in how much they rely on each node's own features. The attention analysis is how we tell these apart.
+- **Testing the hypothesis as stated.** NB2 predicts that "as the noise ratio p grows, GATv2 gives less attention weight to fake neighbours than GAT does".
+  - The attention analysis should therefore cover every noise level from p = 0.1 to 0.5 (p = 0 has no fake edges) rather than only p = 0.5. The per-seed slope test from section 4 works for an attention measure too.
+  - The hypothesis also says the lower weight explains the accuracy difference. On Computers the accuracy gap is close to zero up to p = 0.3 (15.3). If GATv2 already gives fake edges less weight at those levels, lower weight does not always bring an accuracy advantage. That would weaken the explanation.
+  - The accuracy results do not change the hypothesis. We stated it before the results, as the brief asks. What they change is how we describe the outcome, since the accuracy gap is only clear at p = 0.5.
+- **Either outcome is useful.**
+  - If GATv2 gives fake edges less weight than GAT, that supports Brody et al.'s explanation within the limits in section 12.
+  - If there is no difference, the robustness must come from something else. That is a legitimate finding but the harder case to show convincingly.
+- **Making a null result convincing.**
+  - Decide what we measure before looking at the attention results. Section 12 suggests the attention on fake edges compared with uniform attention, the weight on each node's self-loop and both of these per layer.
+  - Show that the measurement works. For example, check that each node's attention weights sum to 1. Also check that fake edges are matched by source and target rather than by position.
+  - State what a null result cannot rule out, such as effects in only one layer or only for some nodes.
+- **Which runs to use.**
+  - Leave out the failed runs from 15.1, since a model at chance level has meaningless attention. The same rule should apply here as in the accuracy analysis.
+  - On Computers, tuning chose the same configuration for both models at p = 0.2, 0.3 and 0.5 (attention dropout included). Attention compared there is not affected by different regularisation. This complements the control configuration in section 7.
+- **Practical constraints.**
+  - The analysis code has to be in a notebook rather than only in `utils.py`. The brief says "the code that matters for your question should be in the notebooks, and documented there".
+  - It has to fit in the QUICK run, which must take under five minutes. Loading the checkpoints and doing one forward pass per model should be cheap enough.
+  - "Claims in the video or project log that the notebooks don't support don't count." Anything we say about attention in the video has to come from a notebook.
+- **Two versions of the brief.** Our copies differ. One has an AI policy section and asks for an AI-use log of about 2 pages, which is part of the 40–50% band. The other has neither. We should check Minerva for the current version.
+  - Under that AI policy, AI tools can advise but "you cannot ask them to do the work for you". We need to be able to reproduce and explain the attention analysis ourselves.
+  - The log needs at least one entry per group member. It also needs at least one example of an AI output we rejected or corrected (with the reason).
+- **Dates.** The feedback sessions are on Wednesday 2 and Thursday 3 December. The full submission is due on Friday 11 December. The sessions are a good place to check the attention plan and the baseline question from section 13.
+
+### 15.7 Is the tuning the problem?
+
+- **Short answer.** The tuning is reasonable. A different choice of configuration would not have reversed the result. The noise in our curves comes from selection on small validation sets, from seed-to-seed variation and from failed runs.
+- **Evidence from the whole search space.** Check 2 of section 6 compares the models configuration by configuration on validation accuracy. Restricted to the configurations in the top half for both models, the pattern is consistent.
+
+| | p = 0 | 0.1 | 0.2 | 0.3 | 0.4 | 0.5 |
+|---|---|---|---|---|---|---|
+| Photo split 0, configurations where GATv2 is ahead | 1/8 | 2/13 | 6/13 | 12/13 | 13/15 | 13/14 |
+| Computers, median GATv2 − GAT validation gap | +0.007 | +0.010 | +0.013 | +0.022 | +0.027 | +0.036 |
+
+  At p = 0.5 GATv2 is ahead in most configurations on every split, split 2 included (13/14, 13/14, 12/15 and 16/16 on splits 0 to 3). Section 6 lists the caveats (small validation sets, shared graphs, validation rather than test).
+- **Small validation sets.** With 240 validation nodes on Photo and 300 on Computers, the best configurations are often less than one node apart. Selection among them is close to a coin toss, as on split 2 (15.4). Validation also overstates the gap. On Computers at p = 0.2 and 0.3, both models used the same configuration. Validation put GATv2 ahead by 0.011 and 0.032, but on the much larger test set the gap was about zero. More trials would not fix this, because the split protocol fixes the size of the validation set.
+- **Failed runs in tuning.** About 7% of tuning runs stopped within 70 epochs (15.1). One slow start lowers a configuration's mean validation accuracy, so a configuration can lose for reasons unrelated to its settings.
+
+#### The boundary check (the one real gap)
+
+NB2 says "If many more cluster at one end, we widen that range and tune again". The check found 7 of the 36 chosen configurations in the bottom 10% of weight decay. It found 7 in the bottom 10% of feature dropout and 6 in the top 10% of attention dropout. Chance gives about 3.6 in each. NB2 does not discuss this yet.
+
+- **Breakdown.** The 7 at the bottom of weight decay are only 3 distinct values. The 7 at the bottom of feature dropout are only 2. One configuration (weight decay 0.000148, feature dropout 0.228) was chosen 5 times. Even if the 36 choices were independent, 7 or more in one band would happen by chance about 6% of the time. They are not independent, so the evidence is weaker than that.
+- **Pattern.** The low-regularisation edge appears at p = 0 and 0.1 (plus split 2 at p = 0.5 for GATv2). The high attention dropout edge appears only at p = 0.4 and 0.5, for both models. Clean graphs needing less regularisation and noisy graphs needing more attention dropout is a plausible pattern rather than a sign of a broken search.
+- **The edge that matters for the conclusion.** At p = 0.5 GAT chose attention dropout 0.793 on splits 0 and 1, right at the top of the range. If GAT would gain more than GATv2 from attention dropout above 0.8, the gap at p = 0.5 could shrink. The low-regularisation edge matters less for the comparison, because both models sit there (on Computers at p = 0 they chose the same configuration).
+- **Should we re-tune everything?** A full re-tune would follow NB2's rule literally. It would change every number, plot and checkpoint (the attention analysis included) with 10 days left. It would also come after we have seen the test results. I suggest a smaller step instead.
+  1. Run a validation-only check at the attention dropout edge. At p = 0.5 on Photo splits 0 and 1, train both models at their chosen configuration with attention dropout raised to 0.85 and 0.9 (5 tuning seeds each). This is about 40 runs.
+  2. If neither model improves its validation accuracy by more than about one validation node, we report that the edge did not matter.
+  3. If GAT improves clearly, NB2's rule applies. We widen the attention dropout range and re-tune every condition.
+  4. Either way, add a cell after the boundary check that discusses the counts, the distinct values and the pattern. We should not delete NB2's sentence about widening the range. We should say what we did instead and why.
+
+#### Why Brody et al.'s curves are cleaner
+
+Mostly for reasons unrelated to tuning.
+
+- **More labels.** ogbn-arxiv has about 90,000 labelled training nodes. We have 160 on Photo and 200 on Computers, so our seed-to-seed variation is much larger.
+- **No tuning per noise level.** Their released script (`run_noise.sh` in `arxiv_mag_products_collab_citation2_noise/` of github.com/tech-srl/how_attentive_are_gats) uses the same hyperparameters at every p. Section 4 of the paper says that where earlier results exist "we take hyperparameters that were tuned for GAT and use them in GATv2, without any additional tuning". If anything, that favours GAT. Fixed settings also make the curves smooth by construction. Our per-level tuning is what the brief asks for. It is fairer but makes the curves more jagged.
+- **Failed runs are re-run.** Their training code (`arxiv_mag_exp.py`) prints "Learning failed. Rerun..." when a run's training loss has not dropped below a threshold (`--max_loss`) by halfway through training. It does the same when patience runs out before the loss has dropped below that threshold. The failed run is thrown away and replaced, so failed runs never enter their averages. On ogbn-arxiv the threshold is 1.2 up to p = 0.4 and 1.3 at p = 0.45 and 0.5. The rule uses training loss for both models, so it does not select on test results. It does hide the kind of failure we report in 15.1. We have not checked whether the paper text describes it.
+- **What this means for us.** This is not cherry-picking, but their protocol is less demanding than ours. Their re-run rule is also a precedent for the failed-run rule suggested in 15.1.
