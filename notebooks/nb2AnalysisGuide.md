@@ -89,7 +89,7 @@ Each model is tuned separately, so a gap could come from different regularisatio
 - They say the control configuration should not be chosen because its test accuracy or attention supports the hypothesis.
 - They also note that agreement between the main analysis and the control strengthens the explanation within that shared setting, but that one configuration cannot rule out every regularisation interaction or establish causation.
 
-**Checking whether it is usable.** A control only tells you something if the models trained at it actually learn. Configuration 0 is the first entry of `DEFAULT_GRID` in `utils.py`. Its rows in each tuning file show its `val_acc` and `rank` against the other 31. The matched conditions from check 1 in section 6 are another source of models with identical settings. Those were chosen on validation accuracy, not on attention. Whichever control is used, the reason for it can be stated in NB2.
+**Checking whether it is usable.** A control only tells you something if the models trained at it actually learn. Configuration 0 is the first entry of `DEFAULT_GRID` in `utils.py`. Its rows in each tuning file show its `val_acc` and `rank` against the other 31. The matched conditions from check 1 in section 6 are another source of models with identical settings. Those were chosen on validation accuracy, not on attention. Whichever control is used, the reason for it can be stated in NB2. Section 15.8 gives the result of this check. Section 16.1 says what it means for NB2.
 
 ## 8. Sensitivity checks
 
@@ -299,3 +299,113 @@ Mostly for reasons unrelated to tuning.
 - **No tuning per noise level.** Their released script (`run_noise.sh` in `arxiv_mag_products_collab_citation2_noise/` of github.com/tech-srl/how_attentive_are_gats) uses the same hyperparameters at every p. Section 4 of the paper says that where earlier results exist "we take hyperparameters that were tuned for GAT and use them in GATv2, without any additional tuning". If anything, that favours GAT. Fixed settings also make the curves smooth by construction. Our per-level tuning is what the brief asks for. It is fairer but makes the curves more jagged.
 - **Failed runs are re-run.** Their training code (`arxiv_mag_exp.py`) prints "Learning failed. Rerun..." when a run's training loss has not dropped below a threshold (`--max_loss`) by halfway through training. It does the same when patience runs out before the loss has dropped below that threshold. The failed run is thrown away and replaced, so failed runs never enter their averages. On ogbn-arxiv the threshold is 1.2 up to p = 0.4 and 1.3 at p = 0.45 and 0.5. The rule uses training loss for both models, so it does not select on test results. It does hide the kind of failure we report in 15.1. We have not checked whether the paper text describes it.
 - **What this means for us.** This is not cherry-picking, but their protocol is less demanding than ours. Their re-run rule is also a precedent for the failed-run rule suggested in 15.1.
+
+### 15.8 Why we tune the regularisation
+
+**The question.** We test whether GATv2's attention tunes out fake neighbours. Weight decay, feature dropout and attention dropout also help a model cope with noise. Tuning them for each model at each noise level might seem to give the models a second way around the noise, which would leave less for attention to explain. Should we tune other hyperparameters instead and leave the noise to the attention mechanism? A marker could reasonably ask this. NB2 answers it in a short paragraph in its "Hyperparameter tuning" section ("Why we tune the regularisation"). This section gives the full argument.
+
+**Short answer.** The regularisers cannot tell real edges from fake ones. Fixing them would not hand the job to attention. It would tie the conclusion to whichever value we fixed. The concern is real when it comes to attributing the gap to attention. That is handled by comparing the models at identical settings rather than by leaving the regularisers untuned.
+
+#### What each mechanism does
+
+- **Dynamic attention is selective.** GATv2 scores both ends of an edge together, so it can give a fake neighbour low weight for the node it was falsely linked to. This is the mechanism we test.
+- **Attention dropout is not.** It zeroes random attention coefficients during training, on real and fake edges alike. It stops a model from relying on a few neighbours, which reduces overfitting. It is off at evaluation (`model.eval()`), so the attention we measure is the learned weights without dropout.
+- **Feature dropout and weight decay** reduce overfitting in general. They know nothing about edges.
+- **Noise still makes them matter more.** Fake edges add spurious paths through the graph. With 160 training labels on Photo, a model can fit those labels through such paths. This affects both models.
+  - Every chosen attention dropout is above Shchur et al.'s 0.3 (0.38 to 0.79).
+  - The two highest values (0.755 for GATv2 and 0.793 for GAT) were chosen only at p = 0.4 and 0.5.
+  - The chosen value does not rise steadily with p, though. GAT chose 0.712 on the clean Photo graph.
+- **Weight decay does interact with attention.** `train_model` gives Adam every parameter with the same weight decay, the attention vector included. Small attention scores make the softmax close to uniform. Heavy weight decay therefore limits how sharply either model can down-weight a neighbour.
+
+#### Why fixing them does not isolate attention
+
+- **The playbook's rule.** The playbook sorts hyperparameters into three kinds. Scientific ones are what we compare (the model, with p as the manipulation). Nuisance ones are tuned so that each model gets a fair chance. Fixed ones limit the conclusions to their values. NB2 quotes its rule that "the more a given nuisance hyperparameter interacts with the scientific hyperparameters, the more damaging it is to fix its value".
+- **The pilot measured that interaction.** At p = 0.5 on Photo, attention dropout 0.3 put GAT ahead by 2.8 points on the test set. At 0.6, GATv2 was ahead by 3.7. A fixed value would have decided the conclusion. (These are pilot results with 3 seeds, so section 11 applies.)
+- **Zero is not a neutral value either.** It is just another point in the space. In the pilot, attention dropout 0 cost 1.8 validation points for GAT and 2.9 for GATv2. With 160 labels an unregularised model overfits. The comparison would then show which model overfits less rather than which one attends better.
+- **The preselected control configuration** shows what a fixed setting can do (see "The control configuration" below).
+
+#### Which way tuning pushes the gap
+
+- Tuning gives each model every defence it has. GAT cannot filter selectively. If regularisation is its main defence, tuning helps it catch up. That tends to shrink a gap that comes from attention rather than inflate it. On Photo at p = 0.5, GAT chose the highest attention dropout of any condition (0.793) with feature dropout 0.70.
+- The main result therefore answers whether GATv2 is more robust when both models are tuned as well as our budget allows. That is the practically relevant version of the question.
+- The remaining risk is not a bias towards GATv2. It is that the models can end up at different settings. The accuracy gap alone then cannot be attributed to the scoring function.
+
+#### How to separate attention from regularisation
+
+An alternative explanation that is never varied cannot be ruled out. Because we tuned the regularisers, the data can test this one.
+
+1. **Conditions where tuning chose the same configuration for both models** (check 1 in section 6). Regularisation cannot explain a gap in these. They were selected on validation accuracy rather than on attention, so using them is not cherry-picking.
+
+   | Condition | Median gap | Seeds where GATv2 is ahead |
+   |---|---|---|
+   | Photo split 0, p = 0.2 | +0.006 | 6/10 |
+   | Photo split 0, p = 0.3 | +0.003 | 7/10 |
+   | Photo split 0, p = 0.4 | +0.024 | 7/10 |
+   | Computers, p = 0 | +0.005 | 6/10 |
+   | Computers, p = 0.2 | −0.004 | 4/10 |
+   | Computers, p = 0.3 | +0.012 | 6/10 |
+   | Computers, p = 0.5 | +0.035 | 9/10 |
+
+   - The median gap is positive in 6 of the 7 conditions. It is above one point only at p = 0.4 on Photo and p = 0.5 on Computers. That matches the main results, where the gap opens at high noise.
+   - Computers at p = 0.2 and 0.5 each include a failed GAT run (15.1). Without it the medians are −0.007 (GATv2 ahead in 3/9) and +0.028 (8/9).
+2. **Configuration by configuration** (check 2 in section 6). At p = 0.5, among the configurations in the top half for both models, GATv2 is ahead on validation in 12 of 15 to 16 of 16 on each split (15.4 and 15.7). With identical settings for both models, GATv2 still wins in most of the search space.
+3. **The attention analysis.** It measures the weight on fake edges directly. If GAT's robustness comes from regularisation and GATv2's from filtering, the attention weights will show the difference. Attention dropout is off at evaluation, but training under different values can still shape the learned attention. The matched conditions above should therefore be the main comparison for the attention analysis.
+
+#### The control configuration
+
+Configuration 0 (learning rate 0.018, weight decay 0.062, feature and attention dropout 0.42) was fixed before the revised runs (section 7). The tuning files give its rank among the 32 configurations.
+
+| Condition | GAT rank (val acc) | GATv2 rank (val acc) | Best val acc, GAT / GATv2 |
+|---|---|---|---|
+| Photo, p = 0 (NB1) | 29 (0.886) | 30 (0.874) | 0.909 / 0.907 |
+| Photo, p = 0.5 | 31 (0.513) | 29 (0.521) | 0.848 / 0.878 |
+| Computers, p = 0 | 28 (0.847) | 29 (0.852) | 0.899 / 0.906 |
+| Computers, p = 0.5 | 30 (0.324) | 29 (0.305) | 0.809 / 0.866 |
+
+- It ranks in the bottom quarter in almost every condition. The two exceptions are GAT on split 1 at p = 0 (rank 16) and GATv2 on split 3 at p = 0 (rank 9).
+- At p = 0.5 it ranks 29th to 31st in every setting. Its validation accuracy there is 0.30 to 0.57, against best values of 0.78 to 0.88. Attention compared at it would come from two models that barely learn.
+- Its weight decay is close to the top of the range, which may be why. I have not checked this.
+- The matched conditions above are a better control. NB2's "Control for the attention analysis" still relies on configuration 0. It could say why the matched conditions are used instead. Section 16.1 suggests a paragraph.
+
+#### Why not tune other hyperparameters instead
+
+- **Adam's beta1 and epsilon.** The learning rate barely mattered in the pilot (point 1), so the optimiser is not what limits these models. NB2 already gives this argument.
+- **Layers, width and heads.** These define the models and the attention we analyse, so they are fixed by design. More than one head would give each edge several weights.
+- **The LeakyReLU slope** (PyG's default of 0.2). It is part of the mechanism. With a slope of 1, GATv2's score splits into one term for each end of the edge. Its ranking of neighbours then no longer depends on the attending node, which makes its attention static like GAT's. The slope is closer to a scientific hyperparameter than a nuisance one.
+- **Patience and the epoch cap.** NB2's stopping rule justifies these. Changing them now would come after seeing the test results (15.1).
+- **What it would cost.** Spending the 32 trials on these would leave the regularisers fixed. Those are the hyperparameters the pilot showed can flip the conclusion.
+
+## 16. Added comments (2 December 2026)
+
+### 16.1 NB2's control section is out of date
+
+NB2's "Control for the attention analysis" was written as a plan before the revised runs. NB2 now has a note after its second paragraph that points here. The note should come out once the section is updated.
+
+**What is out of date.**
+- **Configuration 0 is presented as a working control.** It is not one at high noise (15.8). The section promises to analyse "these five paired runs". At p = 0.5 that would compare attention between two models that barely learn.
+- **The matched conditions are not mentioned.** These are the conditions where tuning chose the same configuration for both models (15.8). They are now the better control. The paragraph "Why we tune the regularisation" in NB2's "Hyperparameter tuning" section already refers to them, so the two cells do not agree yet.
+- **The "Pilot study" cell names the wrong folder.** It says the pilot results are in `results_lr_tuning`. The folder is `pilot_run-results_just_lr_tuning`.
+
+**What still holds.**
+- **The pilot paragraph.** The pilot checkpoints are in `pilot_run-results_just_lr_tuning/models/`, with 3 seeds per condition. Each file holds both models with `fake_edges` and `noise_mask`, so the attention analysis can use them.
+- **No code depends on the old plan.** Neither attention branch (`nb3`, `alternative-nb3`) uses configuration 0 or the pilot models yet.
+- **The attention results cannot have influenced the switch.** The group confirmed on 2 December that nobody has looked at the attention weights of the revised runs.
+
+**Suggested approach.** Keep the paragraph on configuration 0 rather than deleting it. It was declared before the runs, so removing it after it failed would look like moving the goalposts. Add a paragraph after it that reports what happened. The switch is defensible because its reason is validation accuracy, not test accuracy or attention.
+
+**Suggested paragraph for NB2** (in the group's voice):
+
+> **What we found:** Configuration 0 turned out to be one of the worst in the search. At p = 0.5 it ranks 29th to 31st of the 32 configurations for both models, on every split of Photo and on Computers. Its validation accuracy there is 0.30 to 0.57, against 0.78 to 0.88 for the best configurations. Attention compared at this setting would come from two models that barely learn. Our main control is therefore the conditions where tuning chose the same configuration for both models (p = 0.2, 0.3 and 0.4 on Photo; p = 0, 0.2, 0.3 and 0.5 on Computers). There the models share every hyperparameter and we have all ten evaluation seeds. We made this change on validation accuracy alone, before looking at any attention weights. Unlike configuration 0, these conditions were not fixed in advance. Only one of them (Computers) is at p = 0.5, so the pilot models are the only ones with shared regularisation for Photo at p = 0.5.
+
+**The limitation this leaves.**
+- **Photo at p = 0.5 has no matched control from the revised protocol.** The only matched condition at p = 0.5 is on Computers. On every Photo split the two models chose different configurations at p = 0.5. On split 0, for example, GAT has attention dropout 0.793 and feature dropout 0.70, while GATv2 has 0.755 and 0.582.
+- **The pilot models are the only fallback.** They are a weaker control. Both models share Shchur et al.'s regularisation (feature dropout 0.6, attention dropout 0.3, weight decay 0.01). Everything else differs from the revised runs.
+  - They have 3 seeds instead of 10.
+  - Training was capped at 300 epochs. The checkpoint was chosen by validation accuracy.
+  - The learning rate was tuned separately for each model (on Photo at p = 0.5, 0.0039 for GAT and 0.00197 for GATv2).
+  - NB2's control section already notes that a difference between the pilot and the revised runs "could therefore come from the training rule as well as the regularisation".
+- **The matched set was not declared in advance.** Which conditions ended up matched is an outcome of tuning. It was selected on validation accuracy, so it is not cherry-picked on attention or test results. It should still be described as chosen after the runs.
+- **How it could be stated.**
+  - The attention comparison at identical settings covers p = 0.2, 0.3 and 0.4 on Photo and p = 0, 0.2, 0.3 and 0.5 on Computers.
+  - For Photo at p = 0.5, the tuned models differ in regularisation. The pilot models differ in training rule.
+  - Conclusions about attention on Photo at p = 0.5 therefore rest on weaker controls than those on Computers at p = 0.5.
