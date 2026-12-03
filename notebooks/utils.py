@@ -15,6 +15,8 @@ from scipy.stats import qmc
 from torch_geometric.datasets import Amazon
 from torch_geometric.nn import GAT
 
+####################### CONSTANTS #######################
+
 DEFAULT_SEEDS = list(range(10))     # 10 seeds for the reported test accuracies
 TUNING_SEEDS = [1000, 1001, 1002, 1003, 1004]  # 5 separate seeds, so hyperparameters are
                                     # Not chosen on the runs we then report
@@ -35,15 +37,29 @@ DATASETS = {
     "Computers": partial(Amazon, name="Computers"),
 }
 
+##############################################
 
-def get_device():
-    """Use a GPU if one is available."""
-    if torch.cuda.is_available():
-        return "cuda"
-    if torch.backends.mps.is_available():
-        return "mps"
-    return "cpu"
+####################### DATASET METHODS #######################
 
+def load_dataset(name, device=None, root="./data", split_seed=SPLIT_SEED):
+    """Load a dataset by name, split it with split_data and move it to device.
+
+    Returns (dataset, data, device). The dataset is needed by make_gat and
+    make_gatv2 for the feature and class counts. split_seed is changed only by
+    the data-split sensitivity check in notebook two.
+    """
+    if name not in DATASETS:
+        raise ValueError(f"Unknown dataset {name!r}. Choose from {list(DATASETS)}")
+    device = device or get_device()
+    dataset = DATASETS[name](root=root)
+    data = split_data(dataset[0], seed=split_seed)
+    data.dataset_name, data.split_seed = name, int(split_seed)
+    # Identify the exact clean tensors, including their node and edge order.
+    data.source_hashes = {
+        key: hashlib.sha256(data[key].contiguous().numpy().tobytes()).hexdigest()
+        for key in ("x", "y", "edge_index")
+    }
+    return dataset, data.to(device), device
 
 def split_data(data, seed=SPLIT_SEED):
     """Give data the split of Shchur et al. (2018), the same way in every notebook.
@@ -67,25 +83,20 @@ def split_data(data, seed=SPLIT_SEED):
     return data
 
 
-def load_dataset(name, device=None, root="./data", split_seed=SPLIT_SEED):
-    """Load a dataset by name, split it with split_data and move it to device.
+##############################################
 
-    Returns (dataset, data, device). The dataset is needed by make_gat and
-    make_gatv2 for the feature and class counts. split_seed is changed only by
-    the data-split sensitivity check in notebook two.
-    """
-    if name not in DATASETS:
-        raise ValueError(f"Unknown dataset {name!r}. Choose from {list(DATASETS)}")
-    device = device or get_device()
-    dataset = DATASETS[name](root=root)
-    data = split_data(dataset[0], seed=split_seed)
-    data.dataset_name, data.split_seed = name, int(split_seed)
-    # Identify the exact clean tensors, including their node and edge order.
-    data.source_hashes = {
-        key: hashlib.sha256(data[key].contiguous().numpy().tobytes()).hexdigest()
-        for key in ("x", "y", "edge_index")
-    }
-    return dataset, data.to(device), device
+def get_device():
+    """Use a GPU if one is available."""
+    if torch.cuda.is_available():
+        return "cuda"
+    if torch.backends.mps.is_available():
+        return "mps"
+    return "cpu"
+
+
+
+
+
 
 
 def _build_gat(dataset, device, hparams, v2):
