@@ -475,3 +475,77 @@ def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
     fig = ax.get_figure()
     fig.tight_layout()
     return ax
+
+
+####################### CACHE HELPERS #######################
+# Results from the full GPU runs are saved under results/, so QUICK mode can load them
+# instead of retraining. These helpers keep the file handling out of the notebooks.
+
+def load_tuning_cache(cache_name, grid, model_names):
+    """Load tuning results from results/<cache_name>, checking they were made with this grid."""
+    cache_path = get_cache_dir() / cache_name
+    if not cache_path.is_file():
+        raise FileNotFoundError(f"Tuning cache not found: {cache_path.resolve()}. "
+                                "Run once with QUICK = False to create it.")
+    with cache_path.open() as f:
+        results = json.load(f)
+    # A cache made with another grid is stale
+    found = sorted(json.dumps({k: v for k, v in r.items() if k == "model" or k not in _METRIC_KEYS},
+                              sort_keys=True) for r in results)
+    expected = sorted(json.dumps({"model": name, **hparams}, sort_keys=True)
+                      for name in model_names for hparams in grid)
+    if found != expected:
+        raise ValueError(f"{cache_path.resolve()} was made with a different grid. "
+                         "Run once with QUICK = False to recreate it.")
+    print(f"Loaded {len(results)} cached tuning results from {cache_path}")
+    return results
+
+
+def save_tuning_progress(cache_name, results):
+    """Save the results so far to results/<cache_name stem>.partial.json, in case the run is interrupted."""
+    cache_path = get_cache_dir() / cache_name
+    with cache_path.with_name(cache_path.stem + ".partial.json").open("w") as f:
+        json.dump(results, f, indent=1)
+
+
+def save_tuning_cache(cache_name, results, grid, seeds, epochs, patience, control_trial_index):
+    """Save finished tuning results to results/<cache_name>, with the settings that produced
+    them in <cache_name stem>.metadata.json, and delete the progress file."""
+    cache_path = get_cache_dir() / cache_name
+    with cache_path.open("w") as f:
+        json.dump(results, f, indent=1)
+    with cache_path.with_suffix(".metadata.json").open("w") as f:
+        json.dump({"grid": grid, "tuning_seeds": seeds, "epoch_cap": epochs,
+                   "patience": patience, "control_trial_index": control_trial_index,
+                   "checkpoint_metric": "validation cross-entropy",
+                   "selection": "mean validation accuracy; validation loss breaks ties"}, f, indent=1)
+    cache_path.with_name(cache_path.stem + ".partial.json").unlink(missing_ok=True)
+    print(f"Saved {len(results)} tuning results to {cache_path}")
+
+
+def load_checked_results(cache_name, **expected):
+    """Load the dict saved in results/<cache_name> by save_results.
+
+    Each keyword argument is a field the cache must match (e.g. seeds=..., hparams=...),
+    so results made with other settings are never used by mistake.
+    """
+    cache_path = get_cache_dir() / cache_name
+    if not cache_path.is_file():
+        raise FileNotFoundError(f"Results cache not found: {cache_path.resolve()}. "
+                                "Run once with QUICK = False to create it.")
+    with cache_path.open() as f:
+        cached = json.load(f)
+    different = [key for key, value in expected.items() if cached.get(key) != value]
+    if different:
+        raise ValueError(f"{cache_path.resolve()} was made with different {', '.join(different)}. "
+                         "Rerun the notebook that made it with QUICK = False.")
+    print(f"Loaded cached results from {cache_path}")
+    return cached
+
+
+def save_results(cache_name, **fields):
+    """Save the keyword arguments as a dict to results/<cache_name>, for load_checked_results."""
+    cache_path = get_cache_dir() / cache_name
+    with cache_path.open("w") as f:
+        json.dump(fields, f, indent=1)
+    print(f"Saved results to {cache_path}")
