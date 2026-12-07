@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import platform
 import time
 from importlib.metadata import version
@@ -14,6 +15,13 @@ import torch.nn.functional as F
 from scipy.stats import qmc
 from torch_geometric.datasets import Amazon
 from torch_geometric.nn import GAT
+
+# Deterministic GPU training. With the uv.lock environment on the same GPU model, a rerun then gives
+# exactly the same results. Without it the GPU adds numbers in a different order on every run.
+# cuBLAS reads this setting when CUDA starts, which happens later than this import.
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+# warn_only=True warns instead of stopping if an operation has no deterministic version.
+torch.use_deterministic_algorithms(True, warn_only=True)
 
 ####################### CONSTANTS #######################
 
@@ -425,7 +433,7 @@ def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
     """Plot mean test accuracy and standard deviation against noise ratio.
 
     ``accuracies`` maps each model name to a two-dimensional array with shape
-    ``[number of noise ratios, number of seeds]``.
+    ``[number of noise ratios, number of seeds]``. Runs left out (NaN) are skipped.
     """
     if ax is None:
         _, ax = plt.subplots(figsize=(7, 5))
@@ -445,8 +453,8 @@ def plot_noise_accuracy(noise_ratios, accuracies, ax=None):
                 f"{name} accuracies must have shape [{x.size}, number of seeds]"
             )
 
-        mean = values.mean(axis=1)
-        std = values.std(axis=1)
+        mean = np.nanmean(values, axis=1)
+        std = np.nanstd(values, axis=1)
         style = styles.get(name, {})
         ax.plot(
             x,
