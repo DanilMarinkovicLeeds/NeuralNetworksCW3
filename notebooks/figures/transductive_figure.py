@@ -1,14 +1,13 @@
-"""Four-step picture of one transductive training example, used in notebook_three.ipynb.
+"""Three-panel picture of one transductive training example, used in notebook_three.ipynb.
 
 Run from this folder:  python transductive_figure.py
 Writes transductive_example.png.
 
-  1. Input: every node has an embedding (a column of H_0) but only nodes 1 and 5 have a label.
-  2. Layer 1 at node 3: add up its own embedding and those of its neighbours, then ReLU (UDL eq. 13.9).
-  3. Layer 2 does the same with new weights and ends in a softmax, which gives P(A) and P(B) for every
-     node. Only the labelled nodes enter the loss. Steps 2 and 3 use the weights at the start of training.
-  4. After training: every node gets a class.
+  a) Input: only nodes 1 and 5 have a label.
+  b) Layer 1 at node 3: its own embedding and those of its neighbours 1, 2 and 4 (UDL eq. 13.9).
+  c) After training: P(A) and P(B) for every node.
 
+The explanation of each panel is in the notebook, not in the figure.
 All numbers are real. A two-layer GCN in the form of UDL eq. 13.10, H_{k+1} = a[beta_k 1^T + Omega_k H_k (A + I)],
 is trained on the labelled nodes only. Colours follow gnn_training_animation.py.
 """
@@ -18,8 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
-from matplotlib import colormaps, colors  # noqa: E402
-from matplotlib.patches import Circle, FancyArrowPatch, Rectangle, Wedge  # noqa: E402
+from matplotlib.patches import Circle, FancyArrowPatch, Wedge  # noqa: E402
 from matplotlib.path import Path  # noqa: E402
 
 CLASS_COL = ["#8E44AD", "#2E9E4F"]  # class A purple, class B green (as in the animation)
@@ -28,9 +26,7 @@ EDGE = "#6f6f6f"
 FADED = "#d6d6d6"
 GLOW = "#F0B800"                    # "look here"
 INK = "#1a1a1a"
-MUTED = "#555555"
-PANEL = "#f7f7f5"
-CMAP = colors.LinearSegmentedColormap.from_list("emb", colormaps["Blues"](np.linspace(0.12, 0.92, 256)))
+NEIGHBOUR = "#6d8fc7"
 
 
 # The first training graph of the animation: two triangles joined by the edge 3-4.
@@ -69,10 +65,8 @@ def forward():
     return H1, beta1 + omega1 @ H1 @ A_I          # layer 2 gives one score per class
 
 
-with torch.no_grad():  # one forward pass at the start of training (steps 2 and 3)
-    H1_start, scores = forward()
-    H1_start = H1_start.numpy()
-    probs_start = torch.softmax(scores, dim=0).numpy()  # column n = (P(A), P(B)) for node n
+with torch.no_grad():  # one forward pass at the start of training (only printed, for the notebook text)
+    probs_start = torch.softmax(forward()[1], dim=0).numpy()  # column n = (P(A), P(B)) for node n
 
 for _ in range(300):
     optimiser.zero_grad()
@@ -116,98 +110,47 @@ def draw_pie_node(ax, n, p_a, ring=False):
     ax.text(x, y, str(n + 1), ha="center", va="center", color="white", weight="bold", fontsize=12, zorder=5)
 
 
-def draw_column(ax, x, values, y_top=0.0, w=0.34, h=0.28, label=None):
-    """One embedding as a column of coloured cells, top cell at y_top."""
-    for r, v in enumerate(values):
-        ax.add_patch(Rectangle((x - w / 2, y_top - (r + 1) * h), w, h, fc=CMAP(np.clip(v, 0, 1)), ec="white",
-                               lw=1.2))
-    if label is not None:
-        ax.text(x, y_top + 0.1, label, ha="center", va="bottom", fontsize=12.5, color=INK)
-
-
-def draw_probability_bars(ax, p, x0=1.05, length=3.0, y0=-0.05, dy=0.29, h=0.2):
-    """One bar per node, split into P(A) (purple, left) and P(B) (green, right). Like the pie of the node."""
-    ax.text(x0, y0 + 0.3, "P(A)", ha="left", va="center_baseline", fontsize=12, color=CLASS_COL[0], weight="bold")
-    ax.text(x0 + length, y0 + 0.3, "P(B)", ha="right", va="center_baseline", fontsize=12, color=CLASS_COL[1],
-            weight="bold")
-    for n in range(N):
-        y = y0 - dy * n
-        split = x0 + length * p[0, n]
-        ax.add_patch(Rectangle((x0, y - h / 2), split - x0, h, fc=CLASS_COL[0], ec="none"))
-        ax.add_patch(Rectangle((split, y - h / 2), x0 + length - split, h, fc=CLASS_COL[1], ec="none"))
-        ax.text(x0 - 0.12, y, f"Node {n + 1}", ha="right", va="center_baseline", fontsize=11.5, color=INK)
-        for share, x_mid in [(p[0, n], (x0 + split) / 2), (p[1, n], (split + x0 + length) / 2)]:
-            if share >= 0.1:  # va="center_baseline" centres the digits themselves (they have no descenders)
-                ax.text(x_mid, y, f"{100 * share:.0f}%", ha="center", va="center_baseline", fontsize=10,
-                        color="white", weight="bold")
-        if n in LABELLED:
-            ax.text(x0 + length + 0.12, y, "Label used in loss", ha="left", va="center_baseline", fontsize=11,
-                    color=INK, weight="bold")
-
-
-def bottom_axes(ax):
-    ax.set_xlim(0, 6)
-    ax.set_ylim(-2.75, 0.85)
-    ax.axis("off")
-
-
-def note(ax, y, text, size=12.5, color=MUTED):
-    ax.text(3.0, y, text, ha="center", va="center", fontsize=size, color=color, linespacing=1.45)
+def draw_percentages(ax, n, p_a):
+    """P(A) in purple above P(B) in green, next to node n (outside the graph, or above the middle nodes)."""
+    x, y = POS[n]
+    if x < -0.5:
+        x, ha = x - 0.27, "right"
+    elif x > 0.5:
+        x, ha = x + 0.27, "left"
+    else:
+        y, ha = y + 0.4, "center"
+    a = round(100 * p_a)
+    for dy, share, col in [(0.09, a, CLASS_COL[0]), (-0.09, 100 - a, CLASS_COL[1])]:
+        ax.text(x, y + dy, f"{share}%", ha=ha, va="center", fontsize=12.5, color=col, weight="bold")
 
 
 # ----------------------------------------------------------------------------- figure
-fig = plt.figure(figsize=(13.5, 12.2), dpi=150)
+fig, axes = plt.subplots(1, 3, figsize=(16, 4.6), dpi=150)
 fig.patch.set_facecolor("white")
-panels = fig.subfigures(2, 2, wspace=0.02, hspace=0.02).ravel()
-titles = ["1. Input: node embeddings, two labels", "2. Layer 1 at node 3: mix neighbours, then ReLU",
-          "3. Layer 2: mix again, then softmax", "4. After training"]
-axes = []
-for panel, title in zip(panels, titles):
-    panel.set_facecolor(PANEL)
-    panel.patch.set_edgecolor("#dcdcd8")
-    panel.patch.set_linewidth(1.2)
-    panel.suptitle(title, fontsize=15, weight="bold", color=INK, y=0.965)
-    grid = panel.add_gridspec(2, 1, height_ratios=[1.0, 1.15], hspace=0.0, left=0.02, right=0.98, top=0.9,
-                              bottom=0.02)
-    axes.append((panel.add_subplot(grid[0]), panel.add_subplot(grid[1])))
-    for ax in axes[-1]:
-        ax.set_facecolor("none")
+for ax, title in zip(axes, ["a)  Input", "b)  Layer 1 at node 3", "c)  After training"]):
+    graph_axes(ax)
+    ax.set_ylim(-1.1, 1.08)  # room for the class labels of panel a and the formula under panel b
+    ax.set_title(title, loc="left", fontsize=15, color=INK)
 
-# Step 1: the input graph and the node embeddings H_0, with a colour scale for their entries.
-top, bottom = axes[0]
-graph_axes(top)
-draw_edges(top)
+# a) The input graph. Only nodes 1 and 5 have a label.
+ax = axes[0]
+draw_edges(ax)
 for n in range(N):
-    draw_node(top, n, CLASS_COL[TRUE[n]] if n in LABELLED else UNKNOWN, ring=n in LABELLED,
+    draw_node(ax, n, CLASS_COL[TRUE[n]] if n in LABELLED else UNKNOWN, ring=n in LABELLED,
               label=None if n in LABELLED else f"{n + 1}?")
-bottom_axes(bottom)
-note(bottom, 0.68, r"Node embeddings $\mathbf{h}^{(n)}_0$, the columns of $\mathbf{H}_0$", 13, INK)
-for n in range(N):
-    draw_column(bottom, 0.5 + 0.8 * n, H0[:, n], y_top=-0.08, label=f"${n + 1}$")
-bar_top, bar_bottom = -0.08, -0.08 - 4 * 0.28
-for k in range(50):  # vertical colour scale: value 1 at the top, 0 at the bottom
-    y = bar_bottom + (bar_top - bar_bottom) * k / 50
-    bottom.add_patch(Rectangle((5.15, y), 0.2, (bar_top - bar_bottom) / 50 + 0.002, fc=CMAP(k / 49), ec="none"))
-for value, y, va in [(1, bar_top, "top"), (0.5, (bar_top + bar_bottom) / 2, "center_baseline"),
-                     (0, bar_bottom, "bottom")]:
-    bottom.text(5.45, y, f"{value:g}", ha="left", va=va, fontsize=11.5, color=MUTED)
-bottom.text(5.25, bar_top + 0.1, "Value", ha="center", va="bottom", fontsize=11.5, color=MUTED)
-note(bottom, -1.72, "Each embedding is a vector of numbers (the node's features).")
-for k, (col, text) in enumerate([(CLASS_COL[0], "Class A"), (CLASS_COL[1], "Class B"), (UNKNOWN, "No label")]):
-    bottom.add_patch(Circle((0.95 + 1.6 * k, -2.38), 0.11, fc=col, ec=INK if k < 2 else "white", lw=1.5))
-    bottom.text(1.13 + 1.6 * k, -2.38, text, va="center_baseline", fontsize=12, color=MUTED)
+ax.text(*(POS[0] + [0, 0.3]), "Class A", ha="center", va="bottom", fontsize=13, color=CLASS_COL[0], weight="bold")
+ax.text(*(POS[4] + [0, 0.3]), "Class B", ha="center", va="bottom", fontsize=13, color=CLASS_COL[1], weight="bold")
 
-# Step 2: node 3 adds up itself and its neighbours 1, 2 and 4, then applies ReLU.
-top, bottom = axes[1]
-graph_axes(top)
-draw_edges(top, [FADED] * len(EDGES))
+# b) Node 3 combines its own embedding and those of its neighbours 1, 2 and 4.
+ax = axes[1]
+draw_edges(ax, [FADED] * len(EDGES))
 for n in range(N):
-    draw_node(top, n, GLOW if n == 2 else ("#6d8fc7" if n in (0, 1, 3) else FADED))
-top.add_patch(Circle(POS[2], 0.29, fc="none", ec=GLOW, lw=3.5, zorder=2))
+    draw_node(ax, n, GLOW if n == 2 else (NEIGHBOUR if n in (0, 1, 3) else FADED))
+ax.add_patch(Circle(POS[2], 0.29, fc="none", ec=GLOW, lw=3.5, zorder=2))
 for m in (0, 1, 3):
     d = (POS[2] - POS[m]) / np.linalg.norm(POS[2] - POS[m])
-    top.add_patch(FancyArrowPatch(POS[m] + 0.24 * d, POS[2] - 0.3 * d, arrowstyle="-|>", mutation_scale=18,
-                                  color=INK, lw=2.0, zorder=6))
+    ax.add_patch(FancyArrowPatch(POS[m] + 0.24 * d, POS[2] - 0.3 * d, arrowstyle="-|>", mutation_scale=18,
+                                 color=INK, lw=2.0, zorder=6))
 
 
 def on_circle(angle_deg, radius):
@@ -217,49 +160,18 @@ def on_circle(angle_deg, radius):
 # Self-loop on node 3: a teardrop that leaves and re-enters node 3 just outside its highlight ring.
 self_loop = Path([on_circle(105, 0.31), on_circle(130, 0.85), on_circle(50, 0.85), on_circle(75, 0.31)],
                  [Path.MOVETO, Path.CURVE4, Path.CURVE4, Path.CURVE4])
-top.add_patch(FancyArrowPatch(path=self_loop, arrowstyle="-|>", mutation_scale=18, color=INK, lw=2.0, zorder=6))
-bottom_axes(bottom)
-for k, n in enumerate([0, 1, 2, 3]):
-    draw_column(bottom, 0.45 + 0.9 * k, H0[:, n], y_top=0.1, label=fr"$\mathbf{{h}}^{{({n + 1})}}_0$")
-    if k < 3:
-        bottom.text(0.9 + 0.9 * k, -0.46, "+", ha="center", va="center", fontsize=17, color=INK)
-bottom.annotate("", xy=(4.75, -0.46), xytext=(3.75, -0.46), arrowprops=dict(arrowstyle="-|>", color=INK, lw=1.8))
-bottom.text(4.25, -0.22, r"$\Omega_0, \beta_0$, ReLU", ha="center", fontsize=11.5, color=MUTED)
-draw_column(bottom, 5.3, H1_start[:, 2], y_top=0.1, label=r"$\mathbf{h}^{(3)}_1$")
-note(bottom, -1.6, r"$\mathbf{h}^{(3)}_1 = \mathrm{ReLU}[\beta_0 + \Omega_0\mathbf{h}^{(1)}_0 + \Omega_0\mathbf{h}^{(2)}_0"
-     r" + \Omega_0\mathbf{h}^{(3)}_0 + \Omega_0\mathbf{h}^{(4)}_0]$", 13.5, INK)
-note(bottom, -2.3, "This is the new embedding of node 3. Every node does the same\n"
-     "at once, with the same weights, which gives the embeddings $\\mathbf{H}_1$.")
+ax.add_patch(FancyArrowPatch(path=self_loop, arrowstyle="-|>", mutation_scale=18, color=INK, lw=2.0, zorder=6))
+ax.text(0, -0.95, r"$\mathbf{h}^{(3)}_1 = \mathrm{ReLU}[\boldsymbol{\beta}_0 + \boldsymbol{\Omega}_0\mathbf{h}^{(1)}_0"
+        r" + \boldsymbol{\Omega}_0\mathbf{h}^{(2)}_0 + \boldsymbol{\Omega}_0\mathbf{h}^{(3)}_0"
+        r" + \boldsymbol{\Omega}_0\mathbf{h}^{(4)}_0]$", ha="center", va="center", fontsize=13.5, color=INK)
 
-# Step 3: layer 2 and the softmax give P(A) and P(B) for every node (weights at the start of training).
-top, bottom = axes[2]
-graph_axes(top)
-draw_edges(top)
+# c) The trained model: P(A) and P(B) of every node. The ringed nodes are the labelled ones.
+ax = axes[2]
+draw_edges(ax)
 for n in range(N):
-    draw_pie_node(top, n, probs_start[0, n], ring=n in LABELLED)
-top.text(POS[0, 0] - 0.3, POS[0, 1], "Label A", ha="right", va="center", fontsize=11.5, color=CLASS_COL[0],
-         weight="bold")
-top.text(POS[4, 0] + 0.3, POS[4, 1], "Label B", ha="left", va="center", fontsize=11.5, color=CLASS_COL[1],
-         weight="bold")
-bottom_axes(bottom)
-note(bottom, 0.62, "Output at the start of training", 13, INK)
-draw_probability_bars(bottom, probs_start)
-note(bottom, -2.0, r"$\mathbf{h}^{(3)}_2 = \mathrm{softmax}[\beta_1 + \Omega_1\mathbf{h}^{(1)}_1 + \Omega_1\mathbf{h}^{(2)}_1"
-     r" + \Omega_1\mathbf{h}^{(3)}_1 + \Omega_1\mathbf{h}^{(4)}_1]$", 13.5, INK)
-note(bottom, -2.5, "Softmax turns the two scores of a node into P(A) and P(B), which sum to 1.")
+    draw_pie_node(ax, n, probs[0, n], ring=n in LABELLED)
+    draw_percentages(ax, n, probs[0, n])
 
-# Step 4: the trained model classifies every node.
-top, bottom = axes[3]
-graph_axes(top)
-draw_edges(top)
-for n in range(N):
-    draw_pie_node(top, n, probs[0, n], ring=n in LABELLED)
-bottom_axes(bottom)
-note(bottom, 0.62, "Output after training", 13, INK)
-draw_probability_bars(bottom, probs)
-note(bottom, -2.2, "Only nodes 1 and 5 were in the loss. The others were in the\n"
-     "graph all along, so their embeddings shaped the training through\n"
-     "the edges. This is transductive learning.")
-
-fig.savefig("transductive_example.png", dpi=150, facecolor="white")
+fig.tight_layout(w_pad=1.0)
+fig.savefig("transductive_example.png", dpi=150, facecolor="white", bbox_inches="tight", pad_inches=0.15)
 print("wrote transductive_example.png; P(A) at start", probs_start[0].round(2), "after", probs[0].round(2))
