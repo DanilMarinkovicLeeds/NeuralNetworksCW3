@@ -1,18 +1,35 @@
 # Where GATs look: Does dynamic attention filter out noise edges?
-
 ## The question
 
-A graph attention network (GAT)<sup>1</sup> updates each node of a graph (here, a product in a co-purchase graph) by taking a weighted average of its own features and those of the nodes it is linked to, its neighbours, with weights computed by the network itself; this is the same idea as self-attention in transformers<sup>4</sup>, where each word takes a weighted average over all the words in a sentence, except that a node only averages over its neighbours. Brody et al.<sup>2</sup> proved that GAT ranks neighbours independently of the node doing the attending ("static" attention) and found that their fix, GATv2, which scores both ends of each link together ("dynamic" attention), lost less accuracy when random fake links were added to the graph, which they attributed, without testing it, to GATv2 learning to ignore the fake links<sup>2 (§4.2)</sup>.
+A graph attention network (GAT)<sup>1</sup> updates each node, such as a product in a co-purchase graph, by taking a learned weighted average of its own features and those of its neighbours, much like transformer self-attention except restricted to linked nodes.
+
+Brody et al.<sup>2</sup> showed that GAT ranks neighbours the same way regardless of which node is attending ("static" attention), and found that their fix, GATv2, which scores both ends of each link together ("dynamic" attention), lost less accuracy when random fake links were added, a result they attributed, without testing it, to GATv2 learning to ignore those links<sup>2</sup>.
 
 **As random fake links are added to a co-purchase graph, does GATv2 give less weight than GAT to the fake neighbours these links create, and, if GATv2 loses less accuracy, does that explain why?**
 
 ## Utility
 
-Real graphs contain misleading links, such as citation errors or links planted by an attacker, so anyone using graph attention needs to know whether it protects a model from them and why. If GATv2 does learn to ignore fake links, its attention weights could be used to flag suspicious links. If it does not, that would weaken this explanation of its robustness and the case for using its attention weights this way. For researchers, the answer tests an explanation Brody et al.<sup>2</sup> proposed but never checked and complements Mustafa and Burkholz's<sup>3</sup> finding that GATv2 often fails to switch off neighbours that carry no useful information. For students, it shows that the way an attention score is computed determines what it can learn: In UDL's GAT equation<sup>4</sup> the position of the activation function changes how neighbour rankings can depend on the node doing the attending.
+Real graphs contain misleading links, such as citation errors, bot accounts, spam follows, accidental interactions, and connections planted by attackers, so whether graph attention can ignore them determines how far its predictions can be trusted. The answer matters to three groups.
+
+**Practitioners.** Anyone applying graph attention to noisy data needs to know whether it protects a model from fake links, and why. If GATv2 does learn to ignore them, its attention weights could be used in three ways:
+
+- **Graph cleaning:** Prune edges that attention scores reliably identify as noisy, as a preprocessing step.
+- **Security:** Flag suspicious links for review, for example when an attacker injects connections between machines to hide malicious traffic.
+- **Social and recommendation graphs:** Give more reliable friend and product suggestions by down weighting bot accounts, spam follows, and accidental interactions.
+
+If it does not, the case for using attention weights this way weakens, and practitioners should not rely on them.
+
+**Researchers.** The answer tests an explanation that Brody et al.<sup>2</sup> proposed for GATv2's robustness but never checked. It also complements Mustafa and Burkholz's<sup>3</sup> finding that GATv2 often fails to switch off neighbours that carry no useful information.
+
+**Students.** The answer shows that the way an attention score is computed determines what it can learn. In UDL's GAT equation<sup>4</sup>, the position of the activation function changes how neighbour rankings can depend on the node doing the attending.
 
 ## Ethics
 
-We will use two established public co-purchase benchmarks, Amazon Photo (7,650 products, 8 categories) and Amazon Computers (13,752 products, 10 categories)<sup>5</sup>, whose features record which words appear in each product's reviews and whose labels are product categories, so no personal, identifiable or sensitive data are involved. The fake links are synthetic and added only to our own copies of the data. Based on our approximate measured runtimes, we estimate that each experimental condition takes around 15-25 minutes on a single GeForce RTX 5070, the GPU in the lab machines in the William Bragg Building, including hyperparameter tuning and all seed repetitions. This is a rough extrapolation rather than a measurement on that card; early stopping and cached results limit repeated computation. Adding fake links to a graph is related to adversarial attacks on graph neural networks<sup>6</sup>, but ours are random and untargeted and we will build no attacks, so we judge the risk of misuse to be negligible.
+We will use one established public co-purchase benchmark, Amazon Photo (7,650 products, 8 categories)<sup>5</sup>, whose features record which words appear in each product's reviews and whose labels are product categories, so no personal, identifiable or sensitive data are involved.
+
+The fake links are synthetic and added only to our own copies of the data. Compute is relatively small since we are using a small dataset. We therefore expect no significant computational or environmental cost.
+
+Adding fake links to a graph is related to adversarial attacks on graph neural networks<sup>6</sup>, but ours are random and untargeted and we will build no attacks, so we judge the risk of misuse to be negligible.
 
 ## References
 
