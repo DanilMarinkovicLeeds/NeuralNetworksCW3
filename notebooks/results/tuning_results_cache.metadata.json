@@ -1,272 +1,272 @@
 {
- "grid": [
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.018,
-   "weight_decay": 0.0622,
-   "feat_dropout": 0.418,
-   "attn_dropout": 0.419
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0045,
-   "weight_decay": 0.00293,
-   "feat_dropout": 0.582,
-   "attn_dropout": 0.755
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00103,
-   "weight_decay": 0.00415,
-   "feat_dropout": 0.292,
-   "attn_dropout": 0.334
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0095,
-   "weight_decay": 0.000198,
-   "feat_dropout": 0.709,
-   "attn_dropout": 0.522
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00762,
-   "weight_decay": 0.0114,
-   "feat_dropout": 0.539,
-   "attn_dropout": 0.617
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0019,
-   "weight_decay": 0.000517,
-   "feat_dropout": 0.459,
-   "attn_dropout": 0.2
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00236,
-   "weight_decay": 0.0244,
-   "feat_dropout": 0.751,
-   "attn_dropout": 0.698
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0218,
-   "weight_decay": 0.00109,
-   "feat_dropout": 0.249,
-   "attn_dropout": 0.438
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0284,
-   "weight_decay": 0.00708,
-   "feat_dropout": 0.767,
-   "attn_dropout": 0.274
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00308,
-   "weight_decay": 0.000148,
-   "feat_dropout": 0.228,
-   "attn_dropout": 0.609
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00162,
-   "weight_decay": 0.0844,
-   "feat_dropout": 0.523,
-   "attn_dropout": 0.488
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00649,
-   "weight_decay": 0.00179,
-   "feat_dropout": 0.481,
-   "attn_dropout": 0.676
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0124,
-   "weight_decay": 0.0379,
-   "feat_dropout": 0.346,
-   "attn_dropout": 0.772
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00134,
-   "weight_decay": 0.000851,
-   "feat_dropout": 0.651,
-   "attn_dropout": 0.355
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00383,
-   "weight_decay": 0.0145,
-   "feat_dropout": 0.364,
-   "attn_dropout": 0.552
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0154,
-   "weight_decay": 0.000321,
-   "feat_dropout": 0.64,
-   "attn_dropout": 0.293
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0129,
-   "weight_decay": 0.0141,
-   "feat_dropout": 0.201,
-   "attn_dropout": 0.712
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00402,
-   "weight_decay": 0.000265,
-   "feat_dropout": 0.796,
-   "attn_dropout": 0.452
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00138,
-   "weight_decay": 0.0297,
-   "feat_dropout": 0.49,
-   "attn_dropout": 0.648
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0104,
-   "weight_decay": 0.000567,
-   "feat_dropout": 0.514,
-   "attn_dropout": 0.235
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00557,
-   "weight_decay": 0.0777,
-   "feat_dropout": 0.678,
-   "attn_dropout": 0.327
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00174,
-   "weight_decay": 0.00156,
-   "feat_dropout": 0.318,
-   "attn_dropout": 0.518
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00328,
-   "weight_decay": 0.00525,
-   "feat_dropout": 0.63,
-   "attn_dropout": 0.396
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0249,
-   "weight_decay": 0.000104,
-   "feat_dropout": 0.373,
-   "attn_dropout": 0.731
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0212,
-   "weight_decay": 0.0203,
-   "feat_dropout": 0.609,
-   "attn_dropout": 0.558
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0028,
-   "weight_decay": 0.00106,
-   "feat_dropout": 0.389,
-   "attn_dropout": 0.297
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00227,
-   "weight_decay": 0.00764,
-   "feat_dropout": 0.7,
-   "attn_dropout": 0.793
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00726,
-   "weight_decay": 0.000407,
-   "feat_dropout": 0.301,
-   "attn_dropout": 0.38
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0089,
-   "weight_decay": 0.00363,
-   "feat_dropout": 0.432,
-   "attn_dropout": 0.472
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00117,
-   "weight_decay": 0.000183,
-   "feat_dropout": 0.568,
-   "attn_dropout": 0.664
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.00525,
-   "weight_decay": 0.0439,
-   "feat_dropout": 0.259,
-   "attn_dropout": 0.241
-  },
-  {
-   "num_layers": 2,
-   "hidden": 64,
-   "lr": 0.0168,
-   "weight_decay": 0.00218,
-   "feat_dropout": 0.742,
-   "attn_dropout": 0.576
-  }
- ],
- "tuning_seeds": [
-  1000,
-  1001,
-  1002,
-  1003,
-  1004
- ],
- "epoch_cap": 1000,
- "patience": 50,
- "control_trial_index": 0,
- "checkpoint_metric": "validation cross-entropy",
- "selection": "mean validation accuracy; validation loss breaks ties"
+  "grid": [
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.018,
+      "weight_decay": 0.0622,
+      "feat_dropout": 0.418,
+      "attn_dropout": 0.419
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0045,
+      "weight_decay": 0.00293,
+      "feat_dropout": 0.582,
+      "attn_dropout": 0.755
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00103,
+      "weight_decay": 0.00415,
+      "feat_dropout": 0.292,
+      "attn_dropout": 0.334
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0095,
+      "weight_decay": 0.000198,
+      "feat_dropout": 0.709,
+      "attn_dropout": 0.522
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00762,
+      "weight_decay": 0.0114,
+      "feat_dropout": 0.539,
+      "attn_dropout": 0.617
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0019,
+      "weight_decay": 0.000517,
+      "feat_dropout": 0.459,
+      "attn_dropout": 0.2
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00236,
+      "weight_decay": 0.0244,
+      "feat_dropout": 0.751,
+      "attn_dropout": 0.698
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0218,
+      "weight_decay": 0.00109,
+      "feat_dropout": 0.249,
+      "attn_dropout": 0.438
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0284,
+      "weight_decay": 0.00708,
+      "feat_dropout": 0.767,
+      "attn_dropout": 0.274
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00308,
+      "weight_decay": 0.000148,
+      "feat_dropout": 0.228,
+      "attn_dropout": 0.609
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00162,
+      "weight_decay": 0.0844,
+      "feat_dropout": 0.523,
+      "attn_dropout": 0.488
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00649,
+      "weight_decay": 0.00179,
+      "feat_dropout": 0.481,
+      "attn_dropout": 0.676
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0124,
+      "weight_decay": 0.0379,
+      "feat_dropout": 0.346,
+      "attn_dropout": 0.772
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00134,
+      "weight_decay": 0.000851,
+      "feat_dropout": 0.651,
+      "attn_dropout": 0.355
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00383,
+      "weight_decay": 0.0145,
+      "feat_dropout": 0.364,
+      "attn_dropout": 0.552
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0154,
+      "weight_decay": 0.000321,
+      "feat_dropout": 0.64,
+      "attn_dropout": 0.293
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0129,
+      "weight_decay": 0.0141,
+      "feat_dropout": 0.201,
+      "attn_dropout": 0.712
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00402,
+      "weight_decay": 0.000265,
+      "feat_dropout": 0.796,
+      "attn_dropout": 0.452
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00138,
+      "weight_decay": 0.0297,
+      "feat_dropout": 0.49,
+      "attn_dropout": 0.648
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0104,
+      "weight_decay": 0.000567,
+      "feat_dropout": 0.514,
+      "attn_dropout": 0.235
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00557,
+      "weight_decay": 0.0777,
+      "feat_dropout": 0.678,
+      "attn_dropout": 0.327
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00174,
+      "weight_decay": 0.00156,
+      "feat_dropout": 0.318,
+      "attn_dropout": 0.518
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00328,
+      "weight_decay": 0.00525,
+      "feat_dropout": 0.63,
+      "attn_dropout": 0.396
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0249,
+      "weight_decay": 0.000104,
+      "feat_dropout": 0.373,
+      "attn_dropout": 0.731
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0212,
+      "weight_decay": 0.0203,
+      "feat_dropout": 0.609,
+      "attn_dropout": 0.558
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0028,
+      "weight_decay": 0.00106,
+      "feat_dropout": 0.389,
+      "attn_dropout": 0.297
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00227,
+      "weight_decay": 0.00764,
+      "feat_dropout": 0.7,
+      "attn_dropout": 0.793
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00726,
+      "weight_decay": 0.000407,
+      "feat_dropout": 0.301,
+      "attn_dropout": 0.38
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0089,
+      "weight_decay": 0.00363,
+      "feat_dropout": 0.432,
+      "attn_dropout": 0.472
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00117,
+      "weight_decay": 0.000183,
+      "feat_dropout": 0.568,
+      "attn_dropout": 0.664
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.00525,
+      "weight_decay": 0.0439,
+      "feat_dropout": 0.259,
+      "attn_dropout": 0.241
+    },
+    {
+      "num_layers": 2,
+      "hidden": 64,
+      "lr": 0.0168,
+      "weight_decay": 0.00218,
+      "feat_dropout": 0.742,
+      "attn_dropout": 0.576
+    }
+  ],
+  "tuning_seeds": [
+    1000,
+    1001,
+    1002,
+    1003,
+    1004
+  ],
+  "epoch_cap": 1000,
+  "patience": 100,
+  "control_trial_index": 0,
+  "checkpoint_metric": "validation cross-entropy",
+  "selection": "mean validation accuracy; validation loss breaks ties"
 }

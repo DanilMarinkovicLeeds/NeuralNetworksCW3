@@ -1,8 +1,6 @@
 import hashlib
 import json
 import os
-import platform
-from importlib.metadata import version
 from pathlib import Path
 from functools import partial
 
@@ -140,12 +138,6 @@ def save_run(study, model_name, seed, model, data, hparams, history,
         "architecture": {"heads": 1, "activation": "relu", "v2": model_name == "GATv2",
                          "share_weights": model_name == "GATv2"},
         "optimizer": {"name": "Adam", "betas": [0.9, 0.999], "eps": 1e-8},
-        "environment": {"python": platform.python_version(), "torch": str(torch.__version__),
-                        "torch_geometric": version("torch-geometric"), "numpy": np.__version__,
-                        "scipy": version("scipy"), "cuda": torch.version.cuda,
-                        "device": str(data.x.device),
-                        "gpu": torch.cuda.get_device_name(data.x.device) if data.x.is_cuda else None,
-                        "deterministic_algorithms": torch.are_deterministic_algorithms_enabled()},
         "source_sha256": {name: hashlib.sha256((sources / name).read_bytes()).hexdigest()
                           for name in ("utils.py", "notebook_one.ipynb", "notebook_two.ipynb")},
     }, directory / f"{model_name}.pt")
