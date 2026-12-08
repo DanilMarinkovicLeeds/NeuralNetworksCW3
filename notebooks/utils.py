@@ -29,7 +29,6 @@ VAL_PER_CLASS = 30
 # Dataset name -> class that builds it (called with root=...)
 DATASETS = {
     "Photo": partial(Amazon, name="Photo"),
-    "Computers": partial(Amazon, name="Computers"),
 }
 
 ##############################################
