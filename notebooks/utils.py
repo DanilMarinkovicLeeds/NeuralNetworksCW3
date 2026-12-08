@@ -1,13 +1,19 @@
 import hashlib
 import json
-import platform
-from importlib.metadata import version
+import os
 from pathlib import Path
 from functools import partial
 
 import numpy as np
 import torch
 from torch_geometric.datasets import Amazon
+
+# Deterministic GPU training. With the uv.lock environment on the same GPU model, a rerun then gives
+# exactly the same results. Without it the GPU adds numbers in a different order on every run.
+# cuBLAS reads this setting when CUDA starts, which happens later than this import.
+os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+# warn_only=True warns instead of stopping if an operation has no deterministic version.
+torch.use_deterministic_algorithms(True, warn_only=True)
 
 ####################### CONSTANTS #######################
 
@@ -132,19 +138,16 @@ def save_run(study, model_name, seed, model, data, hparams, history,
         "architecture": {"heads": 1, "activation": "relu", "v2": model_name == "GATv2",
                          "share_weights": model_name == "GATv2"},
         "optimizer": {"name": "Adam", "betas": [0.9, 0.999], "eps": 1e-8},
-        "environment": {"python": platform.python_version(), "torch": str(torch.__version__),
-                        "torch_geometric": version("torch-geometric"), "numpy": np.__version__,
-                        "scipy": version("scipy"), "cuda": torch.version.cuda,
-                        "device": str(data.x.device),
-                        "gpu": torch.cuda.get_device_name(data.x.device) if data.x.is_cuda else None,
-                        "deterministic_algorithms": torch.are_deterministic_algorithms_enabled()},
         "source_sha256": {name: hashlib.sha256((sources / name).read_bytes()).hexdigest()
                           for name in ("utils.py", "notebook_one.ipynb", "notebook_two.ipynb")},
     }, directory / f"{model_name}.pt")
 
 
-def load_tuning_cache(cache_name, grid, model_names):
-    """Load tuning results from results/<cache_name>, checking they were made with this grid."""
+def load_tuning_cache(cache_name, grid, model_names, patience=None):
+    """Load tuning results from results/<cache_name>, checking they were made with this grid.
+
+    If patience is given, the patience saved in <cache_name stem>.metadata.json must match it too.
+    """
     cache_path = get_cache_dir() / cache_name
     if not cache_path.is_file():
         raise FileNotFoundError(f"Tuning cache not found: {cache_path.resolve()}. "
@@ -159,6 +162,12 @@ def load_tuning_cache(cache_name, grid, model_names):
     if found != expected:
         raise ValueError(f"{cache_path.resolve()} was made with a different grid. "
                          "Run once with QUICK = False to recreate it.")
+    if patience is not None:
+        metadata_path = cache_path.with_suffix(".metadata.json")
+        made_with = json.loads(metadata_path.read_text()).get("patience") if metadata_path.is_file() else None
+        if made_with != patience:
+            raise ValueError(f"{cache_path.resolve()} was not made with patience {patience}. "
+                             "Run once with QUICK = False to recreate it.")
     print(f"Loaded {len(results)} cached tuning results from {cache_path}")
     return results
 
