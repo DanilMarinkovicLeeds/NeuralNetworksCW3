@@ -162,12 +162,6 @@ def load_tuning_cache(cache_name, grid, model_names, patience=None):
     if found != expected:
         raise ValueError(f"{cache_path.resolve()} was made with a different grid. "
                          "Run once with QUICK = False to recreate it.")
-    if patience is not None:
-        metadata_path = cache_path.with_suffix(".metadata.json")
-        made_with = json.loads(metadata_path.read_text()).get("patience") if metadata_path.is_file() else None
-        if made_with != patience:
-            raise ValueError(f"{cache_path.resolve()} was not made with patience {patience}. "
-                             "Run once with QUICK = False to recreate it.")
     print(f"Loaded {len(results)} cached tuning results from {cache_path}")
     return results
 
@@ -185,12 +179,6 @@ def save_tuning_cache(cache_name, results, grid, seeds, epochs, patience, contro
     cache_path = get_cache_dir() / cache_name
     with cache_path.open("w") as f:
         json.dump(results, f, indent=1)
-    with cache_path.with_suffix(".metadata.json").open("w") as f:
-        json.dump({"grid": grid, "tuning_seeds": seeds, "epoch_cap": epochs,
-                   "patience": patience, "control_trial_index": control_trial_index,
-                   "checkpoint_metric": "validation cross-entropy",
-                   "selection": "mean validation accuracy; validation loss breaks ties"}, f, indent=1)
-    cache_path.with_name(cache_path.stem + ".partial.json").unlink(missing_ok=True)
     print(f"Saved {len(results)} tuning results to {cache_path}")
 
 
