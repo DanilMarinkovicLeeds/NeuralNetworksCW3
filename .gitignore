@@ -153,5 +153,4 @@ __marimo__/
 tuning_results.json
 
 # Model checkpoints (too large for git; shared separately)
-notebooks/results/models/
 notebooks/pilot_run-results_just_lr_tuning/models/
