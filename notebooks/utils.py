@@ -29,7 +29,6 @@ VAL_PER_CLASS = 30
 # Dataset name -> class that builds it (called with root=...)
 DATASETS = {
     "Photo": partial(Amazon, name="Photo"),
-    "Computers": partial(Amazon, name="Computers"),
 }
 
 ##############################################
@@ -139,7 +138,7 @@ def save_run(study, model_name, seed, model, data, hparams, history,
                          "share_weights": model_name == "GATv2"},
         "optimizer": {"name": "Adam", "betas": [0.9, 0.999], "eps": 1e-8},
         "source_sha256": {name: hashlib.sha256((sources / name).read_bytes()).hexdigest()
-                          for name in ("utils.py", "notebook_one.ipynb", "notebook_two.ipynb")},
+                          for name in ("utils.py", "nb1.ipynb", "nb2.ipynb")},
     }, directory / f"{model_name}.pt")
 
 
