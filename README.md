@@ -1,41 +1,37 @@
 # Where GATs look: Does dynamic attention filter out noise edges?
 ## The question
 
-A graph attention network (GAT)<sup>1</sup> updates each node, such as a product in a co-purchase graph, by taking a learned weighted average of its own features and those of its neighbours, much like transformer self-attention except restricted to linked nodes.
+A graph attention network (GAT)<sup>[1](https://arxiv.org/abs/1710.10903)</sup> is a neural network for graph-structured data that updates each node by taking a learned weighted average of its own features and those of its neighbours (much like transformer self-attention except restricted to linked nodes), with weights that Brody et al.<sup>[2](https://arxiv.org/abs/2105.14491)</sup> proved rank the neighbours in the same order whichever node is attending ("static" attention).
 
-Brody et al.<sup>2</sup> showed that GAT ranks neighbours the same way regardless of which node is attending ("static" attention), and found that their fix, GATv2, which scores both ends of each link together ("dynamic" attention), lost less accuracy when random fake links were added, a result they attributed, without testing it, to GATv2 learning to ignore those links<sup>2</sup>.
+Their fix, GATv2, which scores both ends of each link together ("dynamic" attention), lost less accuracy when random fake links (edges) were added, which they attributed, without testing it, to GATv2 learning to ignore those links.
 
 **As random fake links are added to a co-purchase graph, does GATv2 give less weight than GAT to the fake neighbours these links create, and, if GATv2 loses less accuracy, does that explain why?**
 
 ## Utility
 
-Real graphs contain misleading links, such as citation errors, bot accounts, spam follows, accidental interactions, and connections planted by attackers, so whether graph attention can ignore them determines how far its predictions can be trusted. The answer matters to three groups.
+Real graphs contain misleading links, such as citation errors, bot accounts, spam follows, accidental interactions and connections planted by attackers, so whether graph attention can ignore them determines how far its predictions can be trusted. The answer matters to three groups.
 
-**Practitioners.** Anyone applying graph attention to noisy data needs to know whether it protects a model from fake links, and why. If GATv2 does learn to ignore them, its attention weights could be used in three ways:
+**Practitioners:** Anyone applying graph attention to noisy data needs to know whether it protects a model from fake links and why. If GATv2 does learn to ignore them, its attention weights could be used to prune noisy edges before training, flag suspicious links for review (for example connections an attacker injects to hide malicious traffic) or down-weight bot accounts and spam in friend and product recommendations. If it does not, practitioners should not rely on attention weights this way.
 
-- **Graph cleaning:** Prune edges that attention scores reliably identify as noisy, as a preprocessing step.
-- **Security:** Flag suspicious links for review, for example when an attacker injects connections between machines to hide malicious traffic.
-- **Social and recommendation graphs:** Give more reliable friend and product suggestions by down weighting bot accounts, spam follows, and accidental interactions.
+**Researchers:** The answer tests an explanation that Brody et al.<sup>[2](https://arxiv.org/abs/2105.14491)</sup> proposed for GATv2's robustness but never checked. It also complements Mustafa and Burkholz's<sup>[3](https://proceedings.mlr.press/v235/mustafa24a.html)</sup> finding that graph attention networks often fail to switch off neighbours that carry no useful information.
 
-If it does not, the case for using attention weights this way weakens, and practitioners should not rely on them.
-
-**Researchers.** The answer tests an explanation that Brody et al.<sup>2</sup> proposed for GATv2's robustness but never checked. It also complements Mustafa and Burkholz's<sup>3</sup> finding that GATv2 often fails to switch off neighbours that carry no useful information.
-
-**Students.** The answer shows that the way an attention score is computed determines what it can learn. In UDL's GAT equation<sup>4</sup>, the position of the activation function changes how neighbour rankings can depend on the node doing the attending.
+**Students:** The answer shows that the way an attention score is computed determines what it can learn. In UDL's GAT equation<sup>[4](https://udlbook.github.io/udlbook/)</sup>, the position of the activation function changes how neighbour rankings can depend on the node doing the attending.
 
 ## Ethics
 
-We will use one established public co-purchase benchmark, Amazon Photo (7,650 products, 8 categories)<sup>5</sup>, whose features record which words appear in each product's reviews and whose labels are product categories, so no personal, identifiable or sensitive data are involved.
+The project needs only one dataset, the established public benchmark Amazon Photo (7,650 products, 8 categories)<sup>[5](https://arxiv.org/abs/1811.05868)</sup>. Its features record which words appear in each product's reviews and its labels are product categories, so no personal, identifiable or sensitive data are involved. The fake links are synthetic and added only to our own copies of the data.
 
-The fake links are synthetic and added only to our own copies of the data. Compute is relatively small since we are using a small dataset. We therefore expect no significant computational or environmental cost.
+The compute it needs is ~50 GPU hours on one lab machine GPU, spread over about 4,100 short training runs (3,840 of them for tuning). This is at most 12.5 kWh (50 h × 250 W, where 250 W is the RTX 5070's total graphics power<sup>[6](https://www.nvidia.com/en-gb/geforce/graphics-cards/50-series/rtx-5070-family/)</sup>), or around 1.6 kg CO₂ on the UK grid<sup>[7](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026)</sup>, so we judge its environmental cost to be small.
 
-Adding fake links to a graph is related to adversarial attacks on graph neural networks<sup>6</sup>, but ours are random and untargeted and we will build no attacks, so we judge the risk of misuse to be negligible.
+The one ethical consideration we see is misuse, because adding fake links to a graph is related to adversarial attacks on graph neural networks<sup>[8](https://doi.org/10.1145/3219819.3220078)</sup>. Ours are random and untargeted. We will build no attacks, so we judge the risk of misuse to be negligible.
 
 ## References
 
-1. Veličković, P., Cucurull, G., Casanova, A., Romero, A., Liò, P. and Bengio, Y. (2018) [Graph attention networks](https://arxiv.org/abs/1710.10903). *ICLR 2018*.
-2. Brody, S., Alon, U. and Yahav, E. (2022) [How attentive are graph attention networks?](https://arxiv.org/abs/2105.14491) *ICLR 2022*.
-3. Mustafa, N. and Burkholz, R. (2024) [GATE: How to keep out intrusive neighbors](https://arxiv.org/abs/2406.00418). *ICML 2024*, PMLR 235, pp. 36990–37015.
-4. Prince, S.J.D. (2023) [*Understanding Deep Learning*](https://udlbook.github.io/udlbook/), chs. 12–13. MIT Press.
-5. Shchur, O., Mumme, M., Bojchevski, A. and Günnemann, S. (2018) [Pitfalls of graph neural network evaluation](https://arxiv.org/abs/1811.05868). *Relational Representation Learning Workshop, NeurIPS 2018*.
-6. Zügner, D., Akbarnejad, A. and Günnemann, S. (2018) [Adversarial attacks on neural networks for graph data](https://arxiv.org/abs/1805.07984). *KDD 2018*.
+1. Veličković, P., Cucurull, G., Casanova, A., Romero, A., Liò, P. and Bengio, Y. (2018). *Graph Attention Networks.* International Conference on Learning Representations (ICLR). https://arxiv.org/abs/1710.10903
+2. Brody, S., Alon, U. and Yahav, E. (2022). *How Attentive are Graph Attention Networks?* International Conference on Learning Representations (ICLR). https://arxiv.org/abs/2105.14491
+3. Mustafa, N. and Burkholz, R. (2024). *GATE: How to Keep Out Intrusive Neighbors.* International Conference on Machine Learning (ICML), PMLR 235, pp. 36990–37015. https://proceedings.mlr.press/v235/mustafa24a.html
+4. Prince, S. J. D. (2023). *Understanding Deep Learning.* MIT Press. https://udlbook.github.io/udlbook/ (cited as UDL).
+5. Shchur, O., Mumme, M., Bojchevski, A. and Günnemann, S. (2018). *Pitfalls of Graph Neural Network Evaluation.* Relational Representation Learning Workshop, NeurIPS 2018. https://arxiv.org/abs/1811.05868
+6. NVIDIA (n.d.). *GeForce RTX 5070 Family: Specifications.* https://www.nvidia.com/en-gb/geforce/graphics-cards/50-series/rtx-5070-family/ (accessed 9 December 2026).
+7. Department for Energy Security and Net Zero (2026). *Greenhouse Gas Reporting: Conversion Factors 2026.* GOV.UK. https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026 (accessed 9 December 2026).
+8. Zügner, D., Akbarnejad, A. and Günnemann, S. (2018). *Adversarial Attacks on Neural Networks for Graph Data.* ACM SIGKDD International Conference on Knowledge Discovery & Data Mining (KDD), pp. 2847–2856. https://doi.org/10.1145/3219819.3220078
