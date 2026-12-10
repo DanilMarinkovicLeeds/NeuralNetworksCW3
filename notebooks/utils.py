@@ -39,7 +39,7 @@ def load_dataset(name, device=None, root="./data", split_seed=SPLIT_SEED):
     """Load a dataset by name, split it with split_data and move it to device.
 
     Returns (dataset, data, device). The dataset gives the models the feature and
-    class counts. split_seed is changed only by the data-split sensitivity check
+    class counts. split_seed is changed only by the data split sensitivity check
     in notebook two.
     """
     if name not in DATASETS:
