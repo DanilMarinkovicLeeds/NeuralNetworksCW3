@@ -161,7 +161,7 @@ def load_tuning_cache(cache_name, grid, model_names, patience=None):
     if found != expected:
         raise ValueError(f"{cache_path.resolve()} was made with a different grid. "
                          "Run once with QUICK = False to recreate it.")
-    print(f"Loaded {len(results)} cached tuning results from {cache_path}")
+    print(f"Loaded tuning results from {cache_path}")
     return results
 
 
@@ -197,7 +197,7 @@ def load_checked_results(cache_name, **expected):
     if different:
         raise ValueError(f"{cache_path.resolve()} was made with different {', '.join(different)}. "
                          "Rerun the notebook that made it with QUICK = False.")
-    print(f"Loaded cached results from {cache_path}")
+    print(f"Loaded accuracy results: {cache_path.name}")
     return cached
 
 
