@@ -5,7 +5,7 @@ A graph attention network (GAT)<sup>[1](https://arxiv.org/abs/1710.10903)</sup> 
 
 Their fix, GATv2, which scores both ends of each link together ("dynamic" attention), lost less accuracy when random fake links (edges) were added, which they attributed, without testing it, to GATv2 learning to ignore those links.
 
-**As random fake links are added to a co-purchase graph, does GATv2 give less weight than GAT to the fake neighbours these links create, and, if GATv2 loses less accuracy, does that explain why?**
+**As random fake links are added to a co-purchase graph, does GATv2 lose less accuracy than GAT because it gives less weight to the fake neighbours these links create?**
 
 ## Utility
 
