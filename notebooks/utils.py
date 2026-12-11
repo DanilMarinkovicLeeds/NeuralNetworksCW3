@@ -142,11 +142,8 @@ def save_run(study, model_name, seed, model, data, hparams, history,
     }, directory / f"{model_name}.pt")
 
 
-def load_tuning_cache(cache_name, grid, model_names, patience=None):
-    """Load tuning results from results/<cache_name>, checking they were made with this grid.
-
-    If patience is given, the patience saved in <cache_name stem>.metadata.json must match it too.
-    """
+def load_tuning_cache(cache_name, grid, model_names):
+    """Load tuning results from results/<cache_name>, checking they were made with this grid."""
     cache_path = get_cache_dir() / cache_name
     if not cache_path.is_file():
         raise FileNotFoundError(f"Tuning cache not found: {cache_path.resolve()}. "
@@ -172,9 +169,8 @@ def save_tuning_progress(cache_name, results):
         json.dump(results, f, indent=1)
 
 
-def save_tuning_cache(cache_name, results, grid, seeds, epochs, patience, control_trial_index):
-    """Save finished tuning results to results/<cache_name>, with the settings that produced
-    them in <cache_name stem>.metadata.json, and delete the progress file."""
+def save_tuning_cache(cache_name, results):
+    """Save finished tuning results to results/<cache_name>."""
     cache_path = get_cache_dir() / cache_name
     with cache_path.open("w") as f:
         json.dump(results, f, indent=1)
